@@ -66,8 +66,8 @@ discovered ──► fetched ──► extracted ──► indexed            su
      └──► dead                                               transient errors, attempts exhausted
 ```
 
-**Search** quotes every word of the query (so any input is safe), asks FTS5 for the best BM25 matches
-(title weighted ×5), then multiplies each score by a recency factor:
+**Search** quotes every word of the query (so any input is safe), asks FTS5 for the **top 500 matches by BM25**
+(title weighted ×5), then re-ranks those candidates by multiplying each score by a recency factor:
 `score = bm25 × (0.5 + 0.5 × 2^(−age_hours / 48))`. A fresh article wins between two equal matches; the
 0.5 floor keeps a strong old match above a weak fresh one.
 
@@ -418,7 +418,7 @@ uv run newsearch search QUERY [-k N] [--sort relevance|recency] [--json] [--db F
 |---|---|---|
 | `QUERY` | — | Free text. Quote it if it contains spaces. Every word must match; falls back to "any word" when nothing matches all. |
 | `-k N` | `10` | Number of results. |
-| `--sort` | `relevance` | `relevance` = BM25 × recency decay; `recency` = newest first among matches. |
+| `--sort` | `relevance` | `relevance` = BM25 × recency decay; `recency` = newest first. Both apply to the top 500 BM25 candidates (see DECISIONS §9). |
 | `--json` | off | JSON array with `title`, `link`, `source`, `category`, `published_at`, `score`, `relevance`, `recency`. |
 | `--db FILE` | `data/newsearch.db` | Database to search. |
 | `--config TOML` | — | Read the database path and the ranking settings (`title_weight`, `recency_floor`, `half_life_hours`…) from this config. `--db` wins over it. |
