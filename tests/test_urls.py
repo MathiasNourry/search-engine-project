@@ -26,10 +26,12 @@ from newsearch.urls import article_id, host_of, normalize_url
     ],
 )
 def test_normalize_url(raw: str, expected: str) -> None:
+    """Each normalization rule produces the expected canonical URL."""
     assert normalize_url(raw) == expected
 
 
 def test_normalize_is_idempotent() -> None:
+    """Normalizing an already normalized URL changes nothing."""
     url = "http://Example.com/x/?utm_campaign=a&q=1#frag"
     once = normalize_url(url)
     assert normalize_url(once) == once
@@ -37,11 +39,13 @@ def test_normalize_is_idempotent() -> None:
 
 @pytest.mark.parametrize("bad", ["ftp://example.com/a", "/relative/path", "mailto:a@b.c", "", "https://"])
 def test_normalize_rejects_non_http(bad: str) -> None:
+    """Non-http(s) or relative URLs are refused."""
     with pytest.raises(ValueError):
         normalize_url(bad)
 
 
 def test_article_id_is_stable_across_tracking_variants() -> None:
+    """Tracking and cosmetic variants of a URL share one article_id."""
     a = article_id("https://www.bbc.com/news/articles/c123?at_medium=RSS&at_campaign=rss")
     b = article_id("http://www.bbc.com/news/articles/c123/#top")
     assert a == b
@@ -49,9 +53,11 @@ def test_article_id_is_stable_across_tracking_variants() -> None:
 
 
 def test_article_id_differs_for_different_articles() -> None:
+    """Different articles get different ids."""
     assert article_id("https://example.com/a") != article_id("https://example.com/b")
 
 
 def test_host_of() -> None:
+    """The politeness key drops default ports and keeps the others."""
     assert host_of("https://Feeds.BBCI.co.uk:443/news/rss.xml") == "feeds.bbci.co.uk"
     assert host_of("http://127.0.0.1:8081/feed") == "127.0.0.1:8081"

@@ -12,12 +12,14 @@ LATER = "2026-12-03T10:05:00.000Z"
 
 @pytest.fixture
 def store(tmp_path: Path) -> Store:
+    """Fresh store on a temporary file."""
     s = Store(tmp_path / "t.db")
     yield s
     s.close()
 
 
 def _discover(store: Store, url: str, feed_id: int | None = None, now: str = NOW) -> bool:
+    """Insert a discovered article for `url`; return True if it was new."""
     return store.insert_discovered(
         article_id=article_id(url), url=normalize_url(url), source_url=url, host="example.com", feed_id=feed_id,
         category="tech", title="t", feed_summary=None, published_at=now, published_at_source="rss", now=now,
@@ -25,17 +27,20 @@ def _discover(store: Store, url: str, feed_id: int | None = None, now: str = NOW
 
 
 def test_upsert_feed_is_idempotent(store: Store) -> None:
+    """Upserting the same feed twice returns the same id."""
     feed = Feed("Ex", "https://example.com/rss", "tech")
     assert store.upsert_feed(feed) == store.upsert_feed(feed)
 
 
 def test_insert_discovered_is_idempotent_across_url_variants(store: Store) -> None:
+    """URL variants of one article (tracking params, scheme, slash) insert one row."""
     assert _discover(store, "https://example.com/a?utm_source=x") is True
     assert _discover(store, "http://example.com/a/") is False
     assert store.status_counts()["discovered"] == 1
 
 
 def test_claim_respects_next_attempt_at(store: Store) -> None:
+    """A row with a future next_attempt_at is not claimed until it is due."""
     _discover(store, "https://example.com/a")
     row = store.claim("discovered", now=NOW, limit=10)[0]
     store.schedule_retry(row["id"], "discovered", error="timeout", next_attempt_at=LATER)
@@ -46,12 +51,14 @@ def test_claim_respects_next_attempt_at(store: Store) -> None:
 
 
 def test_claim_excludes_paused_hosts(store: Store) -> None:
+    """Rows of paused hosts are neither claimed nor counted as due."""
     _discover(store, "https://example.com/a")
     assert store.claim("discovered", now=NOW, limit=10, exclude_hosts=frozenset({"example.com"})) == []
     assert store.next_due("discovered", exclude_hosts=frozenset({"example.com"})) is None
 
 
 def test_guarded_transition_is_replay_safe(store: Store) -> None:
+    """Replaying a transition from a status the row has left changes nothing."""
     _discover(store, "https://example.com/a")
     row_id = store.claim("discovered", now=NOW, limit=1)[0]["id"]
     assert store.transition(row_id, "discovered", "fetched", now=NOW, fetched_at=NOW) is True
@@ -60,12 +67,14 @@ def test_guarded_transition_is_replay_safe(store: Store) -> None:
 
 
 def test_transition_rejects_unknown_columns(store: Store) -> None:
+    """A transition cannot set columns outside the whitelist (status included)."""
     _discover(store, "https://example.com/a")
     with pytest.raises(ValueError):
         store.transition(1, "discovered", "fetched", now=NOW, status="indexed")
 
 
 def test_dead_and_requeue(store: Store) -> None:
+    """A dead row is requeued into the stage it died in, with attempts reset."""
     _discover(store, "https://example.com/a")
     store.mark_dead(1, "discovered", error="timeout", now=NOW)
     assert store.get_article(1)["status"] == "dead"
@@ -75,6 +84,7 @@ def test_dead_and_requeue(store: Store) -> None:
 
 
 def test_index_is_atomic_and_replay_safe(store: Store) -> None:
+    """Indexing adds one FTS document per article, even when replayed; stemming works."""
     _discover(store, "https://example.com/a")
     store.transition(1, "discovered", "fetched", now=NOW)
     with store.tx():
@@ -89,6 +99,7 @@ def test_index_is_atomic_and_replay_safe(store: Store) -> None:
 
 
 def test_failed_transaction_rolls_back(store: Store) -> None:
+    """An exception inside tx() rolls every write back."""
     _discover(store, "https://example.com/a")
     with pytest.raises(RuntimeError):
         with store.tx():
@@ -98,6 +109,7 @@ def test_failed_transaction_rolls_back(store: Store) -> None:
 
 
 def test_content_hash_unique_except_duplicates(store: Store) -> None:
+    """Two live articles cannot share a content hash; a duplicate can."""
     import sqlite3
 
     for url in ("https://example.com/a", "https://example.com/b", "https://example.com/c"):
@@ -110,6 +122,7 @@ def test_content_hash_unique_except_duplicates(store: Store) -> None:
 
 
 def test_runs_and_attempts(store: Store) -> None:
+    """Runs are recorded and attempts get their host from the article or the feed."""
     feed_id = store.upsert_feed(Feed("Ex", "https://feeds.example.com/rss", "tech"))
     _discover(store, "https://example.com/a", feed_id=feed_id)
     store.start_run("r1", "feeds_5", now=NOW)
@@ -124,6 +137,7 @@ def test_runs_and_attempts(store: Store) -> None:
 
 
 def test_attempts_reference_existing_rows(store: Store) -> None:
+    """Attempts must reference an existing article or feed."""
     import sqlite3
 
     with pytest.raises(sqlite3.IntegrityError):  # FK to articles
@@ -139,6 +153,7 @@ EVIL = "x'); DROP TABLE articles; --"
 
 
 def test_values_are_bound_never_interpolated(store: Store) -> None:
+    """SQL-looking values are stored literally and cannot alter queries."""
     store.insert_discovered(
         article_id=article_id("https://example.com/a"), url=EVIL, source_url=EVIL, host=EVIL, feed_id=None,
         category=EVIL, title=EVIL, feed_summary=EVIL, published_at=NOW, published_at_source="rss", now=NOW,
@@ -153,6 +168,7 @@ def test_values_are_bound_never_interpolated(store: Store) -> None:
 
 @pytest.mark.parametrize("column", ["title = 'x', status", "status", "id", "title; DROP TABLE articles", "TITLE"])
 def test_transition_column_names_are_whitelisted(store: Store, column: str) -> None:
+    """Column names outside the whitelist are refused before any SQL runs."""
     _discover(store, "https://example.com/a")
     with pytest.raises(ValueError, match="unknown article columns"):
         store.transition(1, "discovered", "fetched", now=NOW, **{column: "x"})
