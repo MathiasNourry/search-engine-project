@@ -11,24 +11,29 @@ from datetime import UTC, datetime, timedelta
 
 
 def utcnow() -> datetime:
+    """Current time, timezone-aware UTC."""
     return datetime.now(UTC)
 
 
 def to_iso(dt: datetime) -> str:
+    """Format a datetime as the canonical `YYYY-MM-DDTHH:MM:SS.mmmZ` (naive means UTC)."""
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=UTC)
     return dt.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def from_iso(value: str) -> datetime:
+    """Parse an ISO 8601 timestamp (the `Z` suffix included)."""
     return datetime.fromisoformat(value)
 
 
 def now_iso() -> str:
+    """Current time in the canonical ISO form."""
     return to_iso(utcnow())
 
 
 def iso_in(seconds: float, *, now: datetime | None = None) -> str:
+    """Canonical ISO timestamp `seconds` after `now` (default: current time)."""
     return to_iso((now or utcnow()) + timedelta(seconds=seconds))
 
 
