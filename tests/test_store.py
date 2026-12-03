@@ -110,8 +110,50 @@ def test_content_hash_unique_except_duplicates(store: Store) -> None:
 
 
 def test_runs_and_attempts(store: Store) -> None:
+    feed_id = store.upsert_feed(Feed("Ex", "https://feeds.example.com/rss", "tech"))
+    _discover(store, "https://example.com/a", feed_id=feed_id)
     store.start_run("r1", "feeds_5", now=NOW)
-    store.log_attempt(run_id="r1", stage="fetch", outcome="ok", started_at=NOW, duration_ms=12.5, host="example.com")
+    store.log_attempt(run_id="r1", stage="discover", outcome="ok", started_at=NOW, feed_id=feed_id)
+    store.log_attempt(run_id="r1", stage="fetch", outcome="ok", started_at=NOW, duration_ms=12.5, article_rowid=1)
     store.finish_run("r1", status="completed", summary={"ok": 1}, now=LATER)
     run = store.last_run()
     assert (run["status"], run["summary_json"]) == ("completed", '{"ok": 1}')
+    # host is derived: from the feed for discover, from the article for the other stages
+    hosts = [r["host"] for r in store.conn.execute("SELECT host FROM attempts_v ORDER BY id")]
+    assert hosts == ["feeds.example.com", "example.com"]
+
+
+def test_attempts_reference_existing_rows(store: Store) -> None:
+    import sqlite3
+
+    with pytest.raises(sqlite3.IntegrityError):  # FK to articles
+        store.log_attempt(run_id="r1", stage="fetch", outcome="ok", started_at=NOW, article_rowid=999)
+    with pytest.raises(sqlite3.IntegrityError):  # FK to feeds
+        store.log_attempt(run_id="r1", stage="discover", outcome="ok", started_at=NOW, feed_id=999)
+    with pytest.raises(sqlite3.IntegrityError):  # an attempt is about an article or a feed
+        store.log_attempt(run_id="r1", stage="fetch", outcome="ok", started_at=NOW)
+
+
+# ---------------------------------------------------------------- SQL injection
+EVIL = "x'); DROP TABLE articles; --"
+
+
+def test_values_are_bound_never_interpolated(store: Store) -> None:
+    store.insert_discovered(
+        article_id=article_id("https://example.com/a"), url=EVIL, source_url=EVIL, host=EVIL, feed_id=None,
+        category=EVIL, title=EVIL, feed_summary=EVIL, published_at=NOW, published_at_source="rss", now=NOW,
+    )
+    store.transition(1, "discovered", "fetched", now=NOW, last_error=EVIL, raw_path=EVIL)
+    row = store.get_article(1)
+    assert (row["title"], row["last_error"], row["raw_path"]) == (EVIL, EVIL, EVIL)
+    assert store.claim("fetched", now=NOW, limit=10, exclude_hosts=frozenset({EVIL, "a' OR '1'='1"})) == []
+    assert store.next_due("fetched", exclude_hosts=frozenset({"a' OR '1'='1"})) == NOW
+    assert store.status_counts()["fetched"] == 1  # table still there
+
+
+@pytest.mark.parametrize("column", ["title = 'x', status", "status", "id", "title; DROP TABLE articles", "TITLE"])
+def test_transition_column_names_are_whitelisted(store: Store, column: str) -> None:
+    _discover(store, "https://example.com/a")
+    with pytest.raises(ValueError, match="unknown article columns"):
+        store.transition(1, "discovered", "fetched", now=NOW, **{column: "x"})
+    assert store.get_article(1)["status"] == "discovered"

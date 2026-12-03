@@ -50,7 +50,8 @@ CREATE TABLE IF NOT EXISTS articles (
     source_url          TEXT NOT NULL,                  -- url as seen in the feed (what we fetch)
     canonical_url       TEXT,
     feed_id             INTEGER REFERENCES feeds(id),
-    host                TEXT NOT NULL,
+    host                TEXT NOT NULL,                  -- host of the ARTICLE url (politeness key); differs from
+                                                        -- the feed host (feeds.bbci.co.uk vs www.bbc.com)
     category            TEXT,
     title               TEXT,
     feed_summary        TEXT,
@@ -99,17 +100,24 @@ CREATE TABLE IF NOT EXISTS attempts (
     run_id        TEXT NOT NULL,
     stage         TEXT NOT NULL,
     outcome       TEXT NOT NULL,     -- ok | not_modified | retry | dead | rejected | duplicate | fallback | skipped
-    article_rowid INTEGER,
-    feed_id       INTEGER,
-    host          TEXT,
+    article_rowid INTEGER REFERENCES articles(id),
+    feed_id       INTEGER REFERENCES feeds(id),
     attempt       INTEGER,
     started_at    TEXT NOT NULL,
     duration_ms   REAL,
     error_class   TEXT,
     http_status   INTEGER,
-    bytes         INTEGER
+    bytes         INTEGER,
+    CHECK (article_rowid IS NOT NULL OR feed_id IS NOT NULL)
 );
 CREATE INDEX IF NOT EXISTS ix_attempts_run ON attempts(run_id, stage);
+
+-- Attempts with their host, derived from the article (fetch/extract/index) or the feed (discover).
+CREATE VIEW IF NOT EXISTS attempts_v AS
+    SELECT t.*, COALESCE(a.host, f.host) AS host
+    FROM attempts t
+    LEFT JOIN articles a ON a.id = t.article_rowid
+    LEFT JOIN feeds f ON f.id = t.feed_id;
 
 CREATE TABLE IF NOT EXISTS runs (
     run_id       TEXT PRIMARY KEY,
@@ -121,12 +129,12 @@ CREATE TABLE IF NOT EXISTS runs (
 );
 """
 
-ARTICLE_COLUMNS = frozenset(
-    {
-        "canonical_url", "title", "published_at", "published_at_source", "fetched_at", "extracted_at",
-        "indexed_at", "attempts", "next_attempt_at", "last_error", "reject_reason", "dead_from",
-        "http_status", "raw_path", "raw_bytes", "text_source", "content_hash", "word_count", "dup_of", "simhash",
-    }
+# Columns a transition may set. The UPDATE statement is assembled from this tuple only: a column
+# name coming from a caller never reaches the SQL text (values are always bound parameters).
+ARTICLE_COLUMNS: tuple[str, ...] = (
+    "canonical_url", "title", "published_at", "published_at_source", "fetched_at", "extracted_at",
+    "indexed_at", "attempts", "next_attempt_at", "last_error", "reject_reason", "dead_from",
+    "http_status", "raw_path", "raw_bytes", "text_source", "content_hash", "word_count", "dup_of", "simhash",
 )
 
 
@@ -230,7 +238,7 @@ class Store:
 
     def claim(self, status: str, *, now: str, limit: int, exclude_hosts: frozenset[str] = frozenset()) -> list[sqlite3.Row]:
         """Rows ready for processing. Nothing is locked or marked: single writer, guarded transitions."""
-        marks = ",".join("?" * len(exclude_hosts))
+        marks = ",".join("?" * len(exclude_hosts))  # placeholders only; host values are bound
         host_filter = f"AND host NOT IN ({marks})" if exclude_hosts else ""
         return self.conn.execute(
             f"""SELECT * FROM articles WHERE status = ? AND next_attempt_at <= ? {host_filter}
@@ -281,14 +289,15 @@ class Store:
         """
         if new not in STATUSES:
             raise ValueError(f"unknown status {new!r}")
-        unknown = set(fields) - ARTICLE_COLUMNS
+        unknown = set(fields) - set(ARTICLE_COLUMNS)
         if unknown:
             raise ValueError(f"unknown article columns {sorted(unknown)}")
         values = {"attempts": 0, "next_attempt_at": now, **fields}
-        assignments = ", ".join(f"{k} = ?" for k in values)
+        columns = [c for c in ARTICLE_COLUMNS if c in values]  # identifiers taken from the whitelist
+        assignments = ", ".join(f"{c} = ?" for c in columns)
         cur = self.conn.execute(
             f"UPDATE articles SET status = ?, {assignments} WHERE id = ? AND status = ?",
-            (new, *values.values(), row_id, expected),
+            (new, *(values[c] for c in columns), row_id, expected),
         )
         return cur.rowcount == 1
 
@@ -362,17 +371,16 @@ class Store:
         duration_ms: float | None = None,
         article_rowid: int | None = None,
         feed_id: int | None = None,
-        host: str | None = None,
         attempt: int | None = None,
         error_class: str | None = None,
         http_status: int | None = None,
         nbytes: int | None = None,
     ) -> None:
         self.conn.execute(
-            """INSERT INTO attempts (run_id, stage, outcome, article_rowid, feed_id, host, attempt, started_at,
+            """INSERT INTO attempts (run_id, stage, outcome, article_rowid, feed_id, attempt, started_at,
                                      duration_ms, error_class, http_status, bytes)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (run_id, stage, outcome, article_rowid, feed_id, host, attempt, started_at,
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (run_id, stage, outcome, article_rowid, feed_id, attempt, started_at,
              duration_ms, error_class, http_status, nbytes),
         )
 
