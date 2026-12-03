@@ -48,7 +48,7 @@ async def fetch_one(ctx: RunContext, client: PoliteClient, row: sqlite3.Row) -> 
                        duration_ms=(time.perf_counter() - t0) * 1000)
         return
 
-    duration_ms = (time.perf_counter() - t0) * 1000
+    duration_ms = res.elapsed_ms  # request time only (excludes waiting for the host lane)
     now = now_iso()
     with ctx.store.tx():
         moved = ctx.store.transition(row["id"], "discovered", "fetched", now=now, fetched_at=now, raw_path=rel,

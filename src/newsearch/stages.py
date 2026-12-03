@@ -102,6 +102,7 @@ def accept_document(
         if original is not None:
             ok = store.transition(row["id"], expected, "duplicate", now=now, canonical_url=canonical,
                                   content_hash=h, dup_of=original["article_id"], extracted_at=now)
+            ctx.counters["dedup.canonical"] += ok
             return "duplicate" if ok else ""
 
     # Level 3: same normalized text as another article.
@@ -109,6 +110,7 @@ def accept_document(
     if original is not None:
         ok = store.transition(row["id"], expected, "duplicate", now=now, canonical_url=canonical,
                               content_hash=h, dup_of=original["article_id"], extracted_at=now)
+        ctx.counters["dedup.content"] += ok
         return "duplicate" if ok else ""
 
     # published_at precedence (DECISIONS §9): RSS > page metadata > fetched_at.
