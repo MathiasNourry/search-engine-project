@@ -72,13 +72,13 @@ async def discover_feed(ctx: RunContext, client: PoliteClient, feed: Feed) -> No
     except Skipped:
         with store.tx():
             store.log_attempt(run_id=ctx.run_id, stage="discover", outcome="skipped", started_at=started_at,
-                              feed_id=feed_id, host=host)
+                              feed_id=feed_id)
         return
     except StageError as err:
         with store.tx():
             store.record_feed_failure(feed_id, http_status=err.http_status, error=str(err), now=now_iso())
             store.log_attempt(run_id=ctx.run_id, stage="discover", outcome="failed", started_at=started_at,
-                              duration_ms=(time.perf_counter() - t0) * 1000, feed_id=feed_id, host=host,
+                              duration_ms=(time.perf_counter() - t0) * 1000, feed_id=feed_id,
                               error_class=err.error_class, http_status=err.http_status)
         ctx.after_commit()
         log.warning("discover.failed", extra={"stage": "discover", "feed": feed.name, "host": host,
@@ -91,7 +91,7 @@ async def discover_feed(ctx: RunContext, client: PoliteClient, feed: Feed) -> No
         with store.tx():
             store.record_feed_success(feed_id, http_status=304, etag=etag, last_modified=last_modified, now=now_iso())
             store.log_attempt(run_id=ctx.run_id, stage="discover", outcome="not_modified", started_at=started_at,
-                              duration_ms=duration_ms, feed_id=feed_id, host=host, http_status=304)
+                              duration_ms=duration_ms, feed_id=feed_id, http_status=304)
         ctx.after_commit()
         log.info("discover.not_modified", extra={"stage": "discover", "feed": feed.name, "host": host})
         return
@@ -121,7 +121,7 @@ async def discover_feed(ctx: RunContext, client: PoliteClient, feed: Feed) -> No
             seen += not inserted
         store.record_feed_success(feed_id, http_status=res.status, etag=etag, last_modified=last_modified, now=now)
         store.log_attempt(run_id=ctx.run_id, stage="discover", outcome="ok", started_at=started_at,
-                          duration_ms=duration_ms, feed_id=feed_id, host=host, http_status=res.status,
+                          duration_ms=duration_ms, feed_id=feed_id, http_status=res.status,
                           nbytes=len(res.body))
     ctx.after_commit()
     ctx.counters.update({"discover.entries": len(parsed.entries), "discover.new": new,

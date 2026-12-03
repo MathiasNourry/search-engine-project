@@ -168,7 +168,7 @@ def handle_failure(
             store.schedule_retry(row["id"], expected, error=str(err), next_attempt_at=iso_in(delay),
                                  http_status=err.http_status)
         store.log_attempt(run_id=ctx.run_id, stage=stage, outcome=outcome, started_at=started_at,
-                          duration_ms=duration_ms, article_rowid=row["id"], host=row["host"],
+                          duration_ms=duration_ms, article_rowid=row["id"],
                           attempt=row["attempts"] + 1, error_class=err.error_class, http_status=err.http_status)
     ctx.after_commit()
     level = log.info if decision == "retry" else log.warning
