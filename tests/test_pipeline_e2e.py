@@ -137,3 +137,12 @@ def test_cli_stats_and_requeue(site_factory, tmp_path: Path, capsys) -> None:
     assert stats["index_consistent"] is True and stats["articles_by_status"]["indexed"] == 3
     assert main(["requeue", "--status", "dead", "--db", db]) == 0
     assert "requeued 0" in capsys.readouterr().out
+
+
+def test_read_commands_never_create_a_database(tmp_path: Path, capsys) -> None:
+    """search, stats and requeue on a missing database exit with 2 and create nothing."""
+    db = tmp_path / "missing.db"
+    for argv in (["search", "x"], ["stats"], ["requeue", "--status", "dead"]):
+        assert main([*argv, "--db", str(db)]) == 2
+        assert "no database" in capsys.readouterr().err
+    assert not db.exists()

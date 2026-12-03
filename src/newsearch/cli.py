@@ -1,9 +1,12 @@
 """Command line interface (DECISIONS §12).
 
-    uv run newsearch ingest   [--config FILE] [--stage S ...] [--db FILE] [--max-wait S]
-    uv run newsearch search   "query" [-k 10] [--sort relevance|recency] [--json]
-    uv run newsearch stats    [--db FILE]
-    uv run newsearch requeue  --status dead|rejected
+    uv run newsearch ingest   [--config TOML] [--stage STAGE ...] [--db FILE] [--raw-dir DIR]
+                              [--max-wait SECONDS] [--log-level LEVEL]
+    uv run newsearch search   "query" [-k N] [--sort relevance|recency] [--json] [--db FILE] [--config TOML]
+    uv run newsearch stats    [--db FILE] [--config TOML]
+    uv run newsearch requeue  --status dead|rejected [--db FILE] [--config TOML]
+
+Full reference: README.md, section "CLI reference".
 """
 
 from __future__ import annotations
@@ -29,6 +32,15 @@ def _settings(args: argparse.Namespace) -> Settings:
     return base.with_overrides(db_path=Path(args.db) if getattr(args, "db", None) else None)
 
 
+def _existing_db(settings: Settings) -> Path | None:
+    """Path of the database if it exists; otherwise print a hint and return None (read commands never create it)."""
+    path = Path(settings.db_path)
+    if path.exists():
+        return path
+    print(f"no database at {path}: run `newsearch ingest` first (or pass --db)", file=sys.stderr)
+    return None
+
+
 def cmd_ingest(args: argparse.Namespace) -> int:
     """Run the pipeline once and print a short JSON summary; exit 1 if the run did not complete."""
     config = load_config(args.config)
@@ -49,8 +61,7 @@ def cmd_ingest(args: argparse.Namespace) -> int:
 def cmd_search(args: argparse.Namespace) -> int:
     """Search the index and print ranked results (text or `--json`)."""
     settings = _settings(args)
-    if not Path(settings.db_path).exists():
-        print(f"no database at {settings.db_path}: run `newsearch ingest` first", file=sys.stderr)
+    if _existing_db(settings) is None:
         return 2
     store = Store(settings.db_path)
     try:
@@ -72,6 +83,8 @@ def cmd_search(args: argparse.Namespace) -> int:
 def cmd_stats(args: argparse.Namespace) -> int:
     """Print the state distribution, index consistency, unhealthy feeds and the last run."""
     settings = _settings(args)
+    if _existing_db(settings) is None:
+        return 2
     store = Store(settings.db_path)
     try:
         counts = store.status_counts()
@@ -94,7 +107,10 @@ def cmd_stats(args: argparse.Namespace) -> int:
 
 def cmd_requeue(args: argparse.Namespace) -> int:
     """Send `dead` (or `rejected`) articles back into the pipeline."""
-    store = Store(_settings(args).db_path)
+    settings = _settings(args)
+    if _existing_db(settings) is None:
+        return 2
+    store = Store(settings.db_path)
     try:
         with store.tx():
             n = store.requeue(args.status, now=now_iso())
@@ -106,36 +122,51 @@ def cmd_requeue(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     """argparse definition of the four subcommands."""
-    parser = argparse.ArgumentParser(prog="newsearch", description="News ingestion pipeline + BM25 search")
-    sub = parser.add_subparsers(dest="command", required=True)
+    parser = argparse.ArgumentParser(
+        prog="newsearch",
+        description="News ingestion pipeline (RSS -> raw HTML -> text -> SQLite FTS5) and BM25 x recency search.",
+        epilog="Run from the repository root: relative paths (configs, data/) are resolved from the current directory.",
+    )
+    sub = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+    db_help = "SQLite database to use (overrides settings.db_path; default: data/newsearch.db)"
+    cfg_help = "read settings (db_path, ranking weights...) from this config TOML"
 
-    p = sub.add_parser("ingest", help="run the pipeline once")
-    p.add_argument("--config", default=str(DEFAULT_CONFIG), help="feed config TOML (default: %(default)s)")
-    p.add_argument("--stage", action="append", choices=STAGES, help="run only this stage (repeatable)")
-    p.add_argument("--db", help="override settings.db_path")
-    p.add_argument("--raw-dir", help="override settings.raw_dir")
-    p.add_argument("--max-wait", type=float, help="max idle seconds waiting for deferred retries")
-    p.add_argument("--log-level", default="INFO")
+    p = sub.add_parser("ingest", help="run the pipeline once (all stages, or those given with --stage)",
+                       description="Run discover -> fetch -> extract -> index once, then write the run report.")
+    p.add_argument("--config", default=str(DEFAULT_CONFIG), metavar="TOML",
+                   help="feed list + settings overrides (default: %(default)s)")
+    p.add_argument("--stage", action="append", choices=STAGES, metavar="STAGE",
+                   help="run only this stage; repeatable; stages always run in pipeline order "
+                        "(choices: discover, fetch, extract, index)")
+    p.add_argument("--db", metavar="FILE", help=db_help)
+    p.add_argument("--raw-dir", metavar="DIR", help="raw HTML directory (overrides settings.raw_dir; default: data/raw)")
+    p.add_argument("--max-wait", type=float, metavar="SECONDS",
+                   help="max idle time spent waiting for deferred retries (overrides settings.max_wait_s; default: 60)")
+    p.add_argument("--log-level", default="INFO", choices=("DEBUG", "INFO", "WARNING", "ERROR"),
+                   help="JSON log verbosity on stderr and in data/logs/ (default: %(default)s)")
     p.set_defaults(func=cmd_ingest)
 
-    p = sub.add_parser("search", help="search indexed articles")
-    p.add_argument("query")
-    p.add_argument("-k", type=int, default=10)
-    p.add_argument("--sort", choices=("relevance", "recency"), default="relevance")
-    p.add_argument("--json", action="store_true")
-    p.add_argument("--db")
-    p.add_argument("--config", help="read ranking settings from this config")
+    p = sub.add_parser("search", help="search indexed articles", description="Ranked full-text search.")
+    p.add_argument("query", help="free text; every word must match (falls back to any word if nothing matches)")
+    p.add_argument("-k", type=int, default=10, metavar="N", help="number of results (default: %(default)s)")
+    p.add_argument("--sort", choices=("relevance", "recency"), default="relevance",
+                   help="relevance = BM25 x recency decay; recency = newest first (default: %(default)s)")
+    p.add_argument("--json", action="store_true", help="print results as JSON (with score breakdown)")
+    p.add_argument("--db", metavar="FILE", help=db_help)
+    p.add_argument("--config", metavar="TOML", help=cfg_help)
     p.set_defaults(func=cmd_search)
 
-    p = sub.add_parser("stats", help="state distribution, index consistency, last run")
-    p.add_argument("--db")
-    p.add_argument("--config")
+    p = sub.add_parser("stats", help="state distribution, index consistency, unhealthy feeds, last run",
+                       description="Print a JSON health snapshot of the database.")
+    p.add_argument("--db", metavar="FILE", help=db_help)
+    p.add_argument("--config", metavar="TOML", help=cfg_help)
     p.set_defaults(func=cmd_stats)
 
-    p = sub.add_parser("requeue", help="give dead or rejected articles another chance")
-    p.add_argument("--status", choices=("dead", "rejected"), required=True)
-    p.add_argument("--db")
-    p.add_argument("--config")
+    p = sub.add_parser("requeue", help="give dead or rejected articles another chance",
+                       description="dead -> back to the stage they died in; rejected -> back to discovered.")
+    p.add_argument("--status", choices=("dead", "rejected"), required=True, help="which terminal state to requeue")
+    p.add_argument("--db", metavar="FILE", help=db_help)
+    p.add_argument("--config", metavar="TOML", help=cfg_help)
     p.set_defaults(func=cmd_requeue)
     return parser
 
