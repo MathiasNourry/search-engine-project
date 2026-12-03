@@ -54,3 +54,4 @@ def test_article_id_differs_for_different_articles() -> None:
 
 def test_host_of() -> None:
     assert host_of("https://Feeds.BBCI.co.uk:443/news/rss.xml") == "feeds.bbci.co.uk"
+    assert host_of("http://127.0.0.1:8081/feed") == "127.0.0.1:8081"

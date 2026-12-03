@@ -65,8 +65,16 @@ def article_id(url: str) -> str:
 
 
 def host_of(url: str) -> str:
-    """Lowercase host (without port) used as the politeness key."""
-    host = urlsplit(url).hostname
-    if not host:
+    """Politeness key: lowercase host, plus the port when it is not the scheme default.
+
+    A non-default port is a different server, so it gets its own lane (this also lets tests
+    simulate several hosts with local servers on different ports).
+    """
+    parts = urlsplit(url.strip())
+    if not parts.hostname:
         raise ValueError(f"URL has no host: {url!r}")
-    return host.lower().rstrip(".")
+    host = parts.hostname.lower().rstrip(".")
+    port = parts.port
+    if port is None or port == DEFAULT_PORTS.get(parts.scheme.lower()):
+        return host
+    return f"{host}:{port}"
