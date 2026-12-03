@@ -146,3 +146,23 @@ def test_retries_are_deferred_to_next_run_beyond_max_wait(site_factory, make_ctx
     assert row["status"] == "discovered"  # still queued: the retry is persisted for a later run
     assert row["attempts"] >= 1
     assert row["next_attempt_at"] > now_iso()
+
+
+def test_failing_feed_is_recorded_and_does_not_block_other_feeds(site_factory, make_ctx) -> None:
+    good, bad = site_factory(), site_factory()
+    link = good.add("/n/1", article_html("ok", ["text"]))
+    feed_good = good.add("/feed.xml", rss([{"title": "g", "link": link}]), content_type="application/rss+xml")
+    feed_bad = bad.add("/feed.xml", "boom", status=500)
+    ctx = make_ctx()
+
+    async def go() -> None:
+        async with PoliteClient(ctx.settings) as client:
+            await run_discover(ctx, client, (Feed("good", feed_good, "tech"), Feed("bad", feed_bad, "tech")))
+
+    asyncio.run(go())
+    assert ctx.store.status_counts()["discovered"] == 1
+    bad_feed = ctx.store.conn.execute("SELECT * FROM feeds WHERE url = ?", (feed_bad,)).fetchone()
+    assert (bad_feed["consecutive_failures"], bad_feed["last_status"]) == (1, 500)
+    failed = ctx.store.conn.execute(
+        "SELECT outcome, error_class, host FROM attempts_v WHERE stage = 'discover' AND outcome = 'failed'").fetchone()
+    assert (failed["error_class"], failed["host"]) == ("http_5xx", bad.host)

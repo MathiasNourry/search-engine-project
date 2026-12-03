@@ -55,8 +55,7 @@ async def fetch_one(ctx: RunContext, client: PoliteClient, row: sqlite3.Row) -> 
                                      raw_bytes=nbytes, http_status=res.status, last_error=None)
         ctx.store.log_attempt(run_id=ctx.run_id, stage="fetch", outcome="ok" if moved else "skipped",
                               started_at=started_at, duration_ms=duration_ms, article_rowid=row["id"],
-                              host=row["host"], attempt=row["attempts"] + 1, http_status=res.status,
-                              nbytes=len(res.body))
+                              attempt=row["attempts"] + 1, http_status=res.status, nbytes=len(res.body))
     ctx.after_commit()
     log.info("fetch.ok", extra={"stage": "fetch", "article_id": row["article_id"], "host": row["host"],
                                 "duration_ms": round(duration_ms, 1), "bytes": len(res.body)})
