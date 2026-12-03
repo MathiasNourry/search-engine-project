@@ -45,18 +45,21 @@ def extract_html(body: bytes, url: str) -> dict[str, str | None]:
 
 
 def _page_date_to_iso(value: str | None) -> str | None:
+    """Turn trafilatura's `YYYY-MM-DD` date into the canonical ISO form (midnight UTC)."""
     if not value or len(value) < 10:
         return None
     return f"{value[:10]}T00:00:00.000Z"
 
 
 async def run_extract(ctx: RunContext) -> None:
+    """Drain the `fetched` queue through a spawn process pool, one task per article."""
     workers = max(1, ctx.settings.extract_workers)
     # spawn: same behaviour on Linux and macOS, and never forks a multi-threaded process.
     pool = ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn"))
     sem = asyncio.Semaphore(workers)
 
     async def process(rows: list[sqlite3.Row]) -> None:
+        """Extract one round of claimed rows concurrently (bounded by the pool size)."""
         await asyncio.gather(*(extract_one(ctx, pool, sem, row) for row in rows))
 
     try:
@@ -67,12 +70,14 @@ async def run_extract(ctx: RunContext) -> None:
 
 
 async def extract_one(ctx: RunContext, pool: ProcessPoolExecutor, sem: asyncio.Semaphore, row: sqlite3.Row) -> None:
+    """Read the raw page, extract it in a worker, then deduplicate and store the text (or apply the failure policy)."""
     if ctx.stopping:
         return
     s = ctx.settings
     started_at, t0 = now_iso(), time.perf_counter()
 
     def failed(err: StageError) -> None:
+        """Apply the failure policy to this article with the elapsed time."""
         handle_failure(ctx, stage="extract", row=row, expected="fetched", err=err, started_at=started_at,
                        duration_ms=(time.perf_counter() - t0) * 1000)
 

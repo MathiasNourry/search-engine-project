@@ -29,6 +29,7 @@ STAGES = ("discover", "fetch", "extract", "index")
 
 
 def new_run_id() -> str:
+    """Sortable run id: UTC timestamp plus 4 random hex characters."""
     return f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}-{secrets.token_hex(2)}"
 
 
@@ -52,6 +53,7 @@ async def run_ingest(config: Config, *, stages: Iterable[str] = STAGES, log_leve
     loop = asyncio.get_running_loop()
 
     def request_stop() -> None:
+        """Signal handler: stop claiming new work and let in-flight items finish."""
         if not ctx.stopping:
             log.warning("run.stopping", extra={"reason": "signal"})
         ctx.stopping = True

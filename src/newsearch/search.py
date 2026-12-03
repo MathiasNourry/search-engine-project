@@ -27,6 +27,7 @@ _TOKEN = re.compile(r"\w+", re.UNICODE)
 
 @dataclass
 class SearchResult:
+    """One ranked hit: what is served (title, link, source, date) and the score breakdown."""
     title: str
     link: str
     source: str | None
@@ -37,6 +38,7 @@ class SearchResult:
     recency: float
 
     def as_dict(self) -> dict[str, object]:
+        """Plain dict, for `--json` output."""
         return asdict(self)
 
 
@@ -57,10 +59,12 @@ def build_match(query: str, mode: str = "and") -> str | None:
 
 
 def recency_factor(age_hours: float, *, floor: float, half_life_hours: float) -> float:
+    """alpha + (1 - alpha) * 2^(-age / half_life), with ages below 0 counted as 0."""
     return floor + (1 - floor) * 2 ** (-max(0.0, age_hours) / half_life_hours)
 
 
 def _candidates(conn: sqlite3.Connection, match: str, s: Settings) -> list[sqlite3.Row]:
+    """Top BM25 candidates (title and body weighted) among indexed articles for a MATCH expression."""
     return conn.execute(
         """SELECT a.id, a.title, a.source_url AS link, a.category, a.published_at,
                   f.name AS source, -bm25(articles_fts, ?, ?) AS relevance

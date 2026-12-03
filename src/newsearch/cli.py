@@ -24,11 +24,13 @@ DEFAULT_CONFIG = Path("bench/configs/feeds_20.toml")
 
 
 def _settings(args: argparse.Namespace) -> Settings:
+    """Settings for read commands: from `--config` if given, else defaults, with `--db` applied."""
     base = load_config(args.config).settings if getattr(args, "config", None) else Settings()
     return base.with_overrides(db_path=Path(args.db) if getattr(args, "db", None) else None)
 
 
 def cmd_ingest(args: argparse.Namespace) -> int:
+    """Run the pipeline once and print a short JSON summary; exit 1 if the run did not complete."""
     config = load_config(args.config)
     overrides = {
         "db_path": Path(args.db) if args.db else None,
@@ -45,6 +47,7 @@ def cmd_ingest(args: argparse.Namespace) -> int:
 
 
 def cmd_search(args: argparse.Namespace) -> int:
+    """Search the index and print ranked results (text or `--json`)."""
     settings = _settings(args)
     if not Path(settings.db_path).exists():
         print(f"no database at {settings.db_path}: run `newsearch ingest` first", file=sys.stderr)
@@ -67,6 +70,7 @@ def cmd_search(args: argparse.Namespace) -> int:
 
 
 def cmd_stats(args: argparse.Namespace) -> int:
+    """Print the state distribution, index consistency, unhealthy feeds and the last run."""
     settings = _settings(args)
     store = Store(settings.db_path)
     try:
@@ -89,6 +93,7 @@ def cmd_stats(args: argparse.Namespace) -> int:
 
 
 def cmd_requeue(args: argparse.Namespace) -> int:
+    """Send `dead` (or `rejected`) articles back into the pipeline."""
     store = Store(_settings(args).db_path)
     try:
         with store.tx():
@@ -100,6 +105,7 @@ def cmd_requeue(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """argparse definition of the four subcommands."""
     parser = argparse.ArgumentParser(prog="newsearch", description="News ingestion pipeline + BM25 search")
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -135,6 +141,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point (`newsearch` script); returns the exit code."""
     args = build_parser().parse_args(argv)
     return int(args.func(args))
 

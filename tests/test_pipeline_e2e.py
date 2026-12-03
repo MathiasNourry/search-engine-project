@@ -42,6 +42,7 @@ ARTICLES = {slug: (title, [*paras, FILLER]) for slug, (title, paras) in ARTICLES
 
 
 def build_sites(site_factory) -> tuple[list[Feed], dict[str, str]]:  # noqa: ANN001
+    """Two fake hosts, two feeds, three articles and one syndicated copy; return feeds and links."""
     news, other = site_factory(), site_factory()
     links = {}
     for i, (slug, (title, paras)) in enumerate(ARTICLES.items()):
@@ -60,12 +61,14 @@ def build_sites(site_factory) -> tuple[list[Feed], dict[str, str]]:  # noqa: ANN
 
 
 def make_config(tmp_path: Path, feeds: list[Feed]) -> Config:
+    """Config pointing at the fake feeds, with every path under tmp_path and fast settings."""
     settings = Settings(db_path=tmp_path / "e2e.db", raw_dir=tmp_path / "raw", log_dir=tmp_path / "logs",
                         results_dir=tmp_path / "results").with_overrides(**FAST, extract_workers=2, min_text_chars=100)
     return Config(name="e2e", feeds=tuple(feeds), settings=settings)
 
 
 def test_full_pipeline_then_search(site_factory, tmp_path: Path, capsys) -> None:
+    """A full run indexes 3 articles, flags the syndicated copy, and search serves it once."""
     feeds, links = build_sites(site_factory)
     config = make_config(tmp_path, feeds)
 
@@ -90,6 +93,7 @@ def test_full_pipeline_then_search(site_factory, tmp_path: Path, capsys) -> None
 
 
 def test_second_run_changes_nothing(site_factory, tmp_path: Path) -> None:
+    """A second run fetches and extracts nothing, gets a 304, and leaves every count unchanged."""
     feeds, _ = build_sites(site_factory)
     config = make_config(tmp_path, feeds)
     first = asyncio.run(run_ingest(config, log_level="WARNING"))
@@ -109,6 +113,7 @@ def test_second_run_changes_nothing(site_factory, tmp_path: Path) -> None:
 
 
 def test_stage_replay(site_factory, tmp_path: Path) -> None:
+    """discover+fetch then extract+index from the raw layer gives the same result as a full run."""
     feeds, _ = build_sites(site_factory)
     config = make_config(tmp_path, feeds)
     asyncio.run(run_ingest(config, stages=["discover", "fetch"], log_level="WARNING"))
@@ -122,6 +127,7 @@ def test_stage_replay(site_factory, tmp_path: Path) -> None:
 
 
 def test_cli_stats_and_requeue(site_factory, tmp_path: Path, capsys) -> None:
+    """`stats` reports a consistent index and `requeue` runs on an empty dead set."""
     feeds, _ = build_sites(site_factory)
     config = make_config(tmp_path, feeds)
     asyncio.run(run_ingest(config, log_level="WARNING"))

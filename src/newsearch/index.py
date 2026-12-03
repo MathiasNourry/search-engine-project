@@ -15,7 +15,9 @@ log = get_logger("index")
 
 
 async def run_index(ctx: RunContext) -> None:
+    """Drain the `extracted` queue into the FTS index."""
     async def process(rows: list[sqlite3.Row]) -> None:
+        """Index one round of claimed rows, stopping early if the run is stopping."""
         for row in rows:
             if ctx.stopping:
                 return
@@ -25,6 +27,7 @@ async def run_index(ctx: RunContext) -> None:
 
 
 def index_one(ctx: RunContext, row: sqlite3.Row) -> None:
+    """Index one article and log the attempt in the same transaction."""
     started_at, t0 = now_iso(), time.perf_counter()
     try:
         with ctx.store.tx():

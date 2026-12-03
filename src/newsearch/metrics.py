@@ -27,10 +27,12 @@ def percentile(values: list[float], pct: float) -> float | None:
 
 
 def _ratio(num: float, den: float) -> float | None:
+    """num / den rounded to 4 decimals, None when den is 0."""
     return round(num / den, 4) if den else None
 
 
 def _hours(a: str, b: str) -> float:
+    """Hours from ISO timestamp `b` to `a`."""
     return (from_iso(a) - from_iso(b)).total_seconds() / 3600
 
 
@@ -38,6 +40,7 @@ def build_summary(
     ctx: RunContext, *, config_name: str, started_at: str, ended_at: str, status: str,
     stage_seconds: dict[str, float], host_stats: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
+    """Compute every run metric (per stage, dedup, extraction, politeness, freshness, hosts, totals)."""
     conn = ctx.store.conn
     run_id = ctx.run_id
     attempts = conn.execute("SELECT * FROM attempts_v WHERE run_id = ?", (run_id,)).fetchall()  # + derived host
@@ -155,6 +158,7 @@ def build_summary(
 
 
 def render_markdown(s: dict[str, Any]) -> str:
+    """Render a run summary as the markdown report stored in bench/results."""
     st = s["stages"]
     lines = [
         f"# Run `{s['run_id']}` — config `{s['config']}`",
@@ -209,6 +213,7 @@ def render_markdown(s: dict[str, Any]) -> str:
 
 
 def write_report(summary: dict[str, Any], results_dir: Path) -> tuple[Path, Path]:
+    """Write the summary as `<config>__<run_id>.json` and `.md`; return both paths."""
     results_dir.mkdir(parents=True, exist_ok=True)
     stem = results_dir / f"{summary['config']}__{summary['run_id']}"
     json_path, md_path = stem.with_suffix(".json"), stem.with_suffix(".md")
