@@ -40,7 +40,7 @@ def build_summary(
 ) -> dict[str, Any]:
     conn = ctx.store.conn
     run_id = ctx.run_id
-    attempts = conn.execute("SELECT * FROM attempts WHERE run_id = ?", (run_id,)).fetchall()
+    attempts = conn.execute("SELECT * FROM attempts_v WHERE run_id = ?", (run_id,)).fetchall()  # + derived host
 
     # -------------------------------------------------- per stage
     stages: dict[str, dict[str, Any]] = {}

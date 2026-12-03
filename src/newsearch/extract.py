@@ -83,7 +83,7 @@ async def extract_one(ctx: RunContext, pool: ProcessPoolExecutor, sem: asyncio.S
         with ctx.store.tx():
             ctx.store.transition(row["id"], "fetched", "discovered", now=now_iso(), last_error="raw_missing")
             ctx.store.log_attempt(run_id=ctx.run_id, stage="extract", outcome="refetch", started_at=started_at,
-                                  article_rowid=row["id"], host=row["host"], error_class="raw_missing")
+                                  article_rowid=row["id"], error_class="raw_missing")
         ctx.after_commit()
         log.warning("extract.raw_missing", extra={"stage": "extract", "article_id": row["article_id"]})
         return
@@ -112,7 +112,7 @@ async def extract_one(ctx: RunContext, pool: ProcessPoolExecutor, sem: asyncio.S
                                  page_published_at=_page_date_to_iso(result.get("date")))
         ctx.store.log_attempt(run_id=ctx.run_id, stage="extract", outcome="ok" if status == "extracted" else (status or "skipped"),
                               started_at=started_at, duration_ms=(time.perf_counter() - t0) * 1000,
-                              article_rowid=row["id"], host=row["host"], attempt=row["attempts"] + 1)
+                              article_rowid=row["id"], attempt=row["attempts"] + 1)
     ctx.after_commit()
     log.info(f"extract.{status or 'skipped'}", extra={"stage": "extract", "article_id": row["article_id"],
                                                     "host": row["host"], "chars": len(text)})

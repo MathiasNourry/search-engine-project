@@ -31,7 +31,7 @@ def index_one(ctx: RunContext, row: sqlite3.Row) -> None:
             moved = ctx.store.index_article(row["id"], now=now_iso())
             ctx.store.log_attempt(run_id=ctx.run_id, stage="index", outcome="ok" if moved else "skipped",
                                   started_at=started_at, duration_ms=(time.perf_counter() - t0) * 1000,
-                                  article_rowid=row["id"], host=row["host"], attempt=row["attempts"] + 1)
+                                  article_rowid=row["id"], attempt=row["attempts"] + 1)
     except Exception as exc:
         log.exception("index.internal_error", extra={"article_id": row["article_id"]})
         handle_failure(ctx, stage="index", row=row, expected="extracted",
