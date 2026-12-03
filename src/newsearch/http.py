@@ -39,6 +39,7 @@ class Skipped(Exception):
 
 @dataclass
 class FetchResult:
+    """A 2xx/304 response: final URL, status, headers, decoded body and request time."""
     url: str
     status: int
     headers: httpx.Headers
@@ -48,6 +49,7 @@ class FetchResult:
 
 @dataclass
 class _Lane:
+    """Per-host politeness state: serialization lock, next allowed start, delay and circuit-breaker counters."""
     delay_s: float
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     next_allowed: float = 0.0
@@ -58,18 +60,22 @@ class _Lane:
 
 @dataclass
 class _Robots:
+    """Cached robots.txt verdict for one host: parsed rules, allow-all, or unavailable."""
     parser: Protego | None
     allow_all: bool
     unavailable: bool
     fetched_at: float
 
     def can_fetch(self, url: str) -> bool:
+        """True if robots.txt lets `newsearch-bot` fetch `url`."""
         if self.allow_all or self.parser is None:
             return True
         return bool(self.parser.can_fetch(url, ROBOTS_TOKEN))
 
 
 class PoliteClient:
+    """Async HTTP client enforcing per-host politeness, robots.txt, timeouts, size cap and the circuit breaker."""
+
     def __init__(
         self,
         settings: Settings,
@@ -78,6 +84,7 @@ class PoliteClient:
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
+        """Build the httpx client and empty per-host state; `transport`, `clock` and `sleep` are test seams."""
         self.settings = settings
         self.stopping = False
         self._clock = clock
@@ -98,23 +105,29 @@ class PoliteClient:
         self._slots = asyncio.Semaphore(settings.max_in_flight)
 
     async def __aenter__(self) -> PoliteClient:
+        """Use the client as an async context manager."""
         return self
 
     async def __aexit__(self, *exc: object) -> None:
+        """Close the client when leaving the context."""
         await self.aclose()
 
     async def aclose(self) -> None:
+        """Close the underlying httpx client and its pooled connections."""
         await self._client.aclose()
 
     # ------------------------------------------------------------------ introspection
     @property
     def paused_hosts(self) -> frozenset[str]:
+        """Hosts paused by the circuit breaker for the rest of the run."""
         return frozenset(h for h, lane in self._lanes.items() if lane.paused)
 
     def host_stats(self) -> dict[str, dict[str, object]]:
+        """Per-host request count, effective delay and pause flag, for the run report."""
         return {h: {"requests": l.requests, "delay_s": l.delay_s, "paused": l.paused} for h, l in self._lanes.items()}
 
     def _lane(self, host: str) -> _Lane:
+        """Return the lane of `host`, creating it with the default delay on first use."""
         lane = self._lanes.get(host)
         if lane is None:
             lane = self._lanes[host] = _Lane(delay_s=self.settings.min_host_delay_s)
@@ -124,6 +137,7 @@ class PoliteClient:
     async def get(
         self, url: str, *, headers: dict[str, str] | None = None, html_only: bool = False, check_robots: bool = True
     ) -> FetchResult:
+        """GET `url` politely: robots.txt check, host lane, error mapping and circuit-breaker bookkeeping."""
         host = host_of(url)
         lane = self._lane(host)
         if lane.paused or self.stopping:
@@ -145,12 +159,14 @@ class PoliteClient:
 
     # ------------------------------------------------------------------ internals
     def _record_failure(self, host: str, lane: _Lane) -> None:
+        """Count a transient failure on the host and pause it once the breaker threshold is reached."""
         lane.consecutive_failures += 1
         if not lane.paused and lane.consecutive_failures >= self.settings.breaker_threshold:
             lane.paused = True
             log.warning("host.paused", extra={"host": host, "consecutive_failures": lane.consecutive_failures})
 
     async def _robots_for(self, url: str, host: str, lane: _Lane) -> _Robots:
+        """Robots verdict for the host, loaded once under a per-host lock when missing or stale."""
         ttl = self.settings.robots_ttl_s
         cached = self._robots.get(host)
         if cached is not None and self._fresh(cached, ttl):
@@ -168,10 +184,12 @@ class PoliteClient:
         return cached
 
     def _fresh(self, robots: _Robots, ttl: float) -> bool:
+        """Whether a cached robots entry is still valid (short TTL when robots.txt was unavailable)."""
         limit = ROBOTS_UNAVAILABLE_TTL_S if robots.unavailable else ttl
         return self._clock() - robots.fetched_at < limit
 
     async def _load_robots(self, url: str, host: str, lane: _Lane) -> _Robots:
+        """Fetch and parse robots.txt: 4xx means allow all, 5xx/unreachable means unavailable (transient)."""
         parts = urlsplit(url)
         robots_url = f"{parts.scheme}://{parts.netloc}/robots.txt"
         now = self._clock()
@@ -196,6 +214,7 @@ class PoliteClient:
         return _Robots(parser, allow_all=False, unavailable=False, fetched_at=now)
 
     async def _request(self, host: str, lane: _Lane, url: str, headers: dict[str, str], html_only: bool) -> FetchResult:
+        """Wait for the host lane, take a global slot, then run the request under the total deadline."""
         async with lane.lock:
             if lane.paused or self.stopping:
                 raise Skipped(host)
@@ -218,6 +237,7 @@ class PoliteClient:
                     raise
 
     async def _do(self, url: str, headers: dict[str, str], html_only: bool, start: float) -> FetchResult:
+        """Stream one GET, enforce content type and size cap, and map HTTP/transport errors to StageError."""
         max_bytes = self.settings.max_body_bytes
         try:
             async with self._client.stream("GET", url, headers=headers) as resp:

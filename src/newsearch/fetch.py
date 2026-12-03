@@ -24,13 +24,16 @@ FETCH_ROUND_LIMIT = 5000
 
 
 async def run_fetch(ctx: RunContext, client: PoliteClient) -> None:
+    """Drain the `discovered` queue: fetch every due article, round after round, skipping paused hosts."""
     async def process(rows: list[sqlite3.Row]) -> None:
+        """Fetch one round of claimed rows concurrently."""
         await asyncio.gather(*(fetch_one(ctx, client, row) for row in rows))
 
     await drain(ctx, "discovered", process, limit=FETCH_ROUND_LIMIT, exclude_hosts=lambda: client.paused_hosts)
 
 
 async def fetch_one(ctx: RunContext, client: PoliteClient, row: sqlite3.Row) -> None:
+    """Fetch one article, write the raw layer, then commit `discovered -> fetched` (or apply the failure policy)."""
     started_at, t0 = now_iso(), time.perf_counter()
     try:
         res = await client.get(row["source_url"], html_only=True)

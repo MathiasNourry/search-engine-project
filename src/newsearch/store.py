@@ -139,7 +139,10 @@ ARTICLE_COLUMNS: tuple[str, ...] = (
 
 
 class Store:
+    """Access layer over the SQLite file: queue operations, guarded transitions, index, attempts and runs."""
+
     def __init__(self, path: str | Path) -> None:
+        """Open (or create) the database in WAL mode with foreign keys on, and apply the schema."""
         path_str = str(path)
         if path_str != ":memory:":
             Path(path_str).parent.mkdir(parents=True, exist_ok=True)
@@ -154,6 +157,7 @@ class Store:
         self._tx_depth = 0
 
     def close(self) -> None:
+        """Close the connection."""
         self.conn.close()
 
     # ------------------------------------------------------------------ transactions
@@ -180,6 +184,7 @@ class Store:
 
     # ------------------------------------------------------------------ feeds
     def upsert_feed(self, feed: Feed) -> int:
+        """Insert the feed or refresh its name and category; return its id."""
         row = self.conn.execute(
             """INSERT INTO feeds (url, name, category, host) VALUES (?, ?, ?, ?)
                ON CONFLICT(url) DO UPDATE SET name = excluded.name, category = excluded.category
@@ -189,11 +194,13 @@ class Store:
         return int(row["id"])
 
     def get_feed(self, feed_id: int) -> sqlite3.Row:
+        """Feed row by id (conditional-GET validators and health counters included)."""
         return self.conn.execute("SELECT * FROM feeds WHERE id = ?", (feed_id,)).fetchone()
 
     def record_feed_success(
         self, feed_id: int, *, http_status: int, etag: str | None, last_modified: str | None, now: str
     ) -> None:
+        """Record a successful feed fetch: reset failures, keep the new ETag / Last-Modified."""
         self.conn.execute(
             """UPDATE feeds SET last_fetched_at = ?, last_status = ?, last_error = NULL, consecutive_failures = 0,
                       etag = COALESCE(?, etag), last_modified = COALESCE(?, last_modified)
@@ -202,6 +209,7 @@ class Store:
         )
 
     def record_feed_failure(self, feed_id: int, *, http_status: int | None, error: str, now: str) -> None:
+        """Record a failed feed fetch and increment its consecutive failure count."""
         self.conn.execute(
             """UPDATE feeds SET last_fetched_at = ?, last_status = ?, last_error = ?,
                       consecutive_failures = consecutive_failures + 1
@@ -261,12 +269,15 @@ class Store:
         return row["due"]
 
     def get_article(self, row_id: int) -> sqlite3.Row | None:
+        """Article row by surrogate id."""
         return self.conn.execute("SELECT * FROM articles WHERE id = ?", (row_id,)).fetchone()
 
     def get_by_article_id(self, article_id: str) -> sqlite3.Row | None:
+        """Article row by article_id (sha256 of the normalized URL)."""
         return self.conn.execute("SELECT * FROM articles WHERE article_id = ?", (article_id,)).fetchone()
 
     def find_original_by_content_hash(self, content_hash: str, *, exclude_id: int) -> sqlite3.Row | None:
+        """Another non-duplicate article with the same content hash, if any."""
         return self.conn.execute(
             "SELECT * FROM articles WHERE content_hash = ? AND status <> 'duplicate' AND id <> ?",
             (content_hash, exclude_id),
@@ -303,6 +314,7 @@ class Store:
 
     def schedule_retry(self, row_id: int, expected: str, *, error: str, next_attempt_at: str,
                        http_status: int | None = None) -> bool:
+        """Count a failed attempt and push `next_attempt_at` back; the row stays in its status."""
         cur = self.conn.execute(
             """UPDATE articles SET attempts = attempts + 1, last_error = ?, next_attempt_at = ?,
                       http_status = COALESCE(?, http_status)
@@ -312,6 +324,7 @@ class Store:
         return cur.rowcount == 1
 
     def mark_dead(self, row_id: int, expected: str, *, error: str, now: str, http_status: int | None = None) -> bool:
+        """Move a row to `dead` after its last failed attempt, remembering the stage it died in."""
         cur = self.conn.execute(
             """UPDATE articles SET status = 'dead', dead_from = ?, attempts = attempts + 1, last_error = ?,
                       next_attempt_at = ?, http_status = COALESCE(?, http_status)
@@ -376,6 +389,7 @@ class Store:
         http_status: int | None = None,
         nbytes: int | None = None,
     ) -> None:
+        """Append one attempt (of an article or a feed) to the event log."""
         self.conn.execute(
             """INSERT INTO attempts (run_id, stage, outcome, article_rowid, feed_id, attempt, started_at,
                                      duration_ms, error_class, http_status, bytes)
@@ -385,22 +399,26 @@ class Store:
         )
 
     def start_run(self, run_id: str, config_name: str, *, now: str) -> None:
+        """Register a new run with status `running`."""
         self.conn.execute(
             "INSERT INTO runs (run_id, config_name, started_at, status) VALUES (?, ?, ?, 'running')",
             (run_id, config_name, now),
         )
 
     def finish_run(self, run_id: str, *, status: str, summary: dict[str, Any], now: str) -> None:
+        """Close a run with its final status and JSON summary."""
         self.conn.execute(
             "UPDATE runs SET ended_at = ?, status = ?, summary_json = ? WHERE run_id = ?",
             (now, status, json.dumps(summary, default=str), run_id),
         )
 
     def last_run(self) -> sqlite3.Row | None:
+        """Most recently started run, or None."""
         return self.conn.execute("SELECT * FROM runs ORDER BY started_at DESC LIMIT 1").fetchone()
 
     # ------------------------------------------------------------------ introspection
     def status_counts(self) -> dict[str, int]:
+        """Number of articles per status (every status present, zeros included)."""
         counts = {s: 0 for s in STATUSES}
         for row in self.conn.execute("SELECT status, COUNT(*) AS n FROM articles GROUP BY status"):
             counts[row["status"]] = row["n"]

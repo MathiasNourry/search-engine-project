@@ -13,14 +13,17 @@ from .helpers import FAST
 
 
 def client(**overrides: object) -> PoliteClient:
+    """PoliteClient with the fast test settings plus `overrides`."""
     return PoliteClient(Settings().with_overrides(**{**FAST, **overrides}))
 
 
 def run(coro):  # noqa: ANN001, ANN201
+    """Run a coroutine to completion."""
     return asyncio.run(coro)
 
 
 def test_requests_to_one_host_are_spaced(site_factory) -> None:
+    """Concurrent requests to one host start at least `min_host_delay_s` apart."""
     site = site_factory()
     urls = [site.add(f"/a{i}", "<p>x</p>") for i in range(4)]
 
@@ -36,6 +39,7 @@ def test_requests_to_one_host_are_spaced(site_factory) -> None:
 
 
 def test_hosts_progress_in_parallel(site_factory) -> None:
+    """Two hosts are fetched concurrently: total time stays well below the serial time."""
     a, b = site_factory(), site_factory()
     urls = [s.add(f"/p{i}", "<p>x</p>") for s in (a, b) for i in range(3)]
 
@@ -51,6 +55,7 @@ def test_hosts_progress_in_parallel(site_factory) -> None:
 
 
 def test_robots_disallow_and_crawl_delay(site_factory) -> None:
+    """Disallowed paths are never requested, Crawl-delay widens the lane, robots.txt is fetched once."""
     site = site_factory()
     site.add("/robots.txt", "User-agent: *\nDisallow: /private\nCrawl-delay: 0.3\n", content_type="text/plain")
     ok_url = site.add("/public/a", "<p>ok</p>")
@@ -70,6 +75,7 @@ def test_robots_disallow_and_crawl_delay(site_factory) -> None:
 
 
 def test_robots_5xx_is_transient_not_a_rejection(site_factory) -> None:
+    """An unreachable robots.txt raises a transient error and the page is not requested."""
     site = site_factory()
     site.add("/robots.txt", "boom", status=503, content_type="text/plain")
     url = site.add("/a", "<p>x</p>")
@@ -97,6 +103,7 @@ def test_robots_5xx_is_transient_not_a_rejection(site_factory) -> None:
     ],
 )
 def test_error_mapping(site_factory, route: dict, error_class: str, transient: bool) -> None:
+    """HTTP statuses and response problems map to the right error class and transience."""
     site = site_factory()
     body = route.pop("body", b"<p>x</p>")
     url = site.add("/a", body, **route)
@@ -112,6 +119,7 @@ def test_error_mapping(site_factory, route: dict, error_class: str, transient: b
 
 
 def test_connection_refused_is_transient() -> None:
+    """A refused connection is a transient `connect` error."""
     async def go() -> StageError:
         async with client() as c:
             with pytest.raises(StageError) as exc:
@@ -123,6 +131,7 @@ def test_connection_refused_is_transient() -> None:
 
 
 def test_retry_after_pushes_the_host_lane_back(site_factory) -> None:
+    """After a 429 with Retry-After, the next request to that host waits at least that long."""
     site = site_factory()
     url = site.add("/a", "<p>x</p>", fail_first=1, fail_status=429, fail_headers={"Retry-After": "1"})
 
@@ -139,6 +148,7 @@ def test_retry_after_pushes_the_host_lane_back(site_factory) -> None:
 
 
 def test_circuit_breaker_pauses_a_failing_host(site_factory) -> None:
+    """Consecutive transient failures pause the host; later requests are skipped without being sent."""
     site = site_factory()
     urls = [site.add(f"/a{i}", "x", status=500) for i in range(6)]
 
@@ -156,6 +166,7 @@ def test_circuit_breaker_pauses_a_failing_host(site_factory) -> None:
 
 
 def test_conditional_get_returns_304(site_factory) -> None:
+    """An If-None-Match carrying the current ETag gets a 304."""
     site = site_factory()
     url = site.add("/feed.xml", "<rss/>", content_type="application/rss+xml", etag='"v1"')
 
