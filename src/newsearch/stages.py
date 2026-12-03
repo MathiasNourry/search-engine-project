@@ -30,10 +30,12 @@ def normalize_text(text: str) -> str:
 
 
 def content_hash(text: str) -> str:
+    """sha256 of the normalized text: the exact-duplicate key."""
     return hashlib.sha256(normalize_text(text).encode("utf-8")).hexdigest()
 
 
 def word_count(text: str) -> int:
+    """Number of whitespace-separated words."""
     return len(text.split())
 
 
@@ -128,6 +130,7 @@ def accept_document(
 
 
 def usable_summary(ctx: RunContext, row: sqlite3.Row) -> str | None:
+    """The article's RSS summary if long enough to be indexed instead of the page, else None."""
     summary = (row["feed_summary"] or "").strip()
     return summary if len(summary) >= ctx.settings.min_text_chars else None
 

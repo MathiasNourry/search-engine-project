@@ -17,9 +17,11 @@ from .helpers import FAST, FakeSite
 
 @pytest.fixture
 def site_factory() -> Iterator[Callable[[], FakeSite]]:
+    """Factory of local fake sites, all shut down at the end of the test."""
     sites: list[FakeSite] = []
 
     def make() -> FakeSite:
+        """Start a new fake site on a free port."""
         site = FakeSite()
         sites.append(site)
         return site
@@ -31,9 +33,11 @@ def site_factory() -> Iterator[Callable[[], FakeSite]]:
 
 @pytest.fixture
 def make_ctx(tmp_path: Path) -> Iterator[Callable[..., RunContext]]:
+    """Factory of RunContext on a temporary DB, with fast settings (FAST) and a seeded RNG."""
     stores: list[Store] = []
 
     def make(**overrides: object) -> RunContext:
+        """Create a RunContext; keyword arguments override the settings."""
         settings = Settings(db_path=tmp_path / "t.db", raw_dir=tmp_path / "raw", log_dir=tmp_path / "logs",
                             results_dir=tmp_path / "results").with_overrides(**{**FAST, **overrides})
         store = Store(settings.db_path)

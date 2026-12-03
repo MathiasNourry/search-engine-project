@@ -21,6 +21,7 @@ from xml.sax.saxutils import escape
 
 @dataclass
 class Route:
+    """What a fake site answers on one path, including injected faults."""
     body: bytes = b""
     status: int = 200
     content_type: str = "text/html; charset=utf-8"
@@ -34,22 +35,28 @@ class Route:
 
 @dataclass
 class Hit:
+    """One request received by a fake site: path, arrival time, headers."""
     path: str
     at: float
     headers: dict[str, str]
 
 
 class FakeSite:
+    """Local HTTP server standing for one news host (politeness key `127.0.0.1:<port>`)."""
+
     def __init__(self) -> None:
+        """Start the server on a free port in a background thread."""
         self.routes: dict[str, Route] = {}
         self.hits: list[Hit] = []
         self._lock = threading.Lock()
         site = self
 
         class Handler(BaseHTTPRequestHandler):
+            """Request handler serving the site's routes."""
             protocol_version = "HTTP/1.1"
 
             def do_GET(self) -> None:  # noqa: N802
+                """Record the hit, then answer: 404, injected failure, 304 on a matching ETag, or the route."""
                 path = urlsplit(self.path).path
                 with site._lock:
                     site.hits.append(Hit(path, time.monotonic(), dict(self.headers)))
@@ -71,6 +78,7 @@ class FakeSite:
                 return self._send(route.status, route.body, route.content_type, headers)
 
             def _send(self, status: int, body: bytes, ctype: str, headers: dict[str, str]) -> None:
+                """Write a complete response, ignoring clients that already hung up."""
                 try:
                     self.send_response(status)
                     self.send_header("Content-Type", ctype)
@@ -84,6 +92,7 @@ class FakeSite:
                     pass
 
             def log_message(self, *args: object) -> None:
+                """Silence the default stderr access log."""
                 pass
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -93,21 +102,26 @@ class FakeSite:
 
     @property
     def host(self) -> str:
+        """Politeness key of this site."""
         return f"127.0.0.1:{self.server.server_address[1]}"
 
     def url(self, path: str) -> str:
+        """Absolute URL of `path` on this site."""
         return f"http://{self.host}{path}"
 
     def add(self, path: str, body: bytes | str = b"", **kwargs: object) -> str:
+        """Register a route on `path` and return its URL."""
         if isinstance(body, str):
             body = body.encode("utf-8")
         self.routes[path] = Route(body=body, **kwargs)  # type: ignore[arg-type]
         return self.url(path)
 
     def hits_for(self, path: str) -> list[Hit]:
+        """Requests received on `path`, in arrival order."""
         return [h for h in self.hits if h.path == path]
 
     def close(self) -> None:
+        """Stop the server and release its port."""
         self.server.shutdown()
         self.server.server_close()
 
@@ -125,6 +139,7 @@ def rss(items: list[dict[str, str]]) -> str:
 
 
 def article_html(title: str, paragraphs: list[str], canonical: str | None = None) -> str:
+    """Minimal news page: nav, article with h1 and paragraphs, footer, optional canonical link."""
     canon = f'<link rel="canonical" href="{canonical}">' if canonical else ""
     body = "".join(f"<p>{p}</p>" for p in paragraphs)
     return (f"<!DOCTYPE html><html><head><title>{title}</title>{canon}</head><body>"

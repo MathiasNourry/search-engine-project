@@ -30,6 +30,7 @@ _WS = re.compile(r"\s+")
 
 
 def html_to_text(fragment: str | None) -> str | None:
+    """Strip tags and entities from an RSS HTML fragment and collapse whitespace (None if empty)."""
     if not fragment:
         return None
     text = _WS.sub(" ", html.unescape(_TAGS.sub(" ", fragment))).strip()
@@ -37,6 +38,7 @@ def html_to_text(fragment: str | None) -> str | None:
 
 
 def _entry_summary(entry: dict) -> str | None:
+    """Text for the feed-summary fallback: the longest `content:encoded` value, else `description`."""
     content = entry.get("content")
     if content:
         values = [c.get("value", "") for c in content if c.get("value")]
@@ -46,10 +48,12 @@ def _entry_summary(entry: dict) -> str | None:
 
 
 async def run_discover(ctx: RunContext, client: PoliteClient, feeds: tuple[Feed, ...]) -> None:
+    """Fetch and parse every configured feed concurrently (same-host feeds are serialized by the client lanes)."""
     await asyncio.gather(*(discover_feed(ctx, client, feed) for feed in feeds))
 
 
 async def discover_feed(ctx: RunContext, client: PoliteClient, feed: Feed) -> None:
+    """Conditional GET on one feed, then upsert its entries as `discovered` articles in one transaction."""
     store = ctx.store
     with store.tx():
         feed_id = store.upsert_feed(feed)

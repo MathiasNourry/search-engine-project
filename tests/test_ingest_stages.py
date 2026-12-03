@@ -16,12 +16,14 @@ LONG_SUMMARY = "Summary sentence about the economy and markets. " * 8  # > 200 c
 
 
 async def _discover_and_fetch(ctx, feeds) -> None:  # noqa: ANN001
+    """Run the discover then fetch stages with one client."""
     async with PoliteClient(ctx.settings) as client:
         await run_discover(ctx, client, tuple(feeds))
         await run_fetch(ctx, client)
 
 
 def test_discover_is_idempotent_and_uses_conditional_get(site_factory, make_ctx) -> None:
+    """Discovering twice inserts nothing new, the second feed fetch is a 304, stored URLs are normalized."""
     site = site_factory()
     links = [site.url(f"/news/{i}?utm_source=rss") for i in range(3)]
     feed_url = site.add("/feed.xml", rss([{"title": f"T{i}", "link": l} for i, l in enumerate(links)]),
@@ -43,6 +45,7 @@ def test_discover_is_idempotent_and_uses_conditional_get(site_factory, make_ctx)
 
 
 def test_same_article_in_two_feeds_is_one_row(site_factory, make_ctx) -> None:
+    """Two feeds linking the same article (tracking params, fragment) produce a single row."""
     site = site_factory()
     link = site.url("/news/shared")
     f1 = site.add("/f1.xml", rss([{"title": "A", "link": link + "?utm_medium=f1"}]), content_type="application/rss+xml")
@@ -58,6 +61,7 @@ def test_same_article_in_two_feeds_is_one_row(site_factory, make_ctx) -> None:
 
 
 def test_fetch_writes_raw_layer(site_factory, make_ctx) -> None:
+    """Fetched pages land byte-for-byte in the raw layer and rows move to `fetched`."""
     site = site_factory()
     page = article_html("Rates rise", ["Paragraph one about rates."])
     links = [site.add(f"/news/{i}", page) for i in range(3)]
@@ -72,6 +76,7 @@ def test_fetch_writes_raw_layer(site_factory, make_ctx) -> None:
 
 
 def test_failing_host_goes_dead_without_blocking_others(site_factory, make_ctx) -> None:
+    """Articles of an always-failing host go `dead` after max_attempts; the other host is fully fetched."""
     good, bad = site_factory(), site_factory()
     good_links = [good.add(f"/n/{i}", article_html("ok", ["text"])) for i in range(3)]
     bad_links = [bad.add(f"/n/{i}", "boom", status=503) for i in range(2)]
@@ -91,6 +96,7 @@ def test_failing_host_goes_dead_without_blocking_others(site_factory, make_ctx) 
 
 
 def test_transient_failure_then_success(site_factory, make_ctx) -> None:
+    """Two transient failures are retried, then the article is fetched."""
     site = site_factory()
     link = site.add("/n/1", article_html("ok", ["text"]), fail_first=2, fail_status=500)
     feed_url = site.add("/feed.xml", rss([{"title": "t", "link": link}]), content_type="application/rss+xml")
@@ -104,6 +110,7 @@ def test_transient_failure_then_success(site_factory, make_ctx) -> None:
 
 
 def test_permanent_error_uses_feed_summary_or_rejects(site_factory, make_ctx) -> None:
+    """A 404 falls back to the RSS summary when long enough, otherwise is rejected; neither is retried."""
     site = site_factory()
     with_summary = site.url("/gone/1")
     without_summary = site.url("/gone/2")  # both 404 (no route)
@@ -123,6 +130,7 @@ def test_permanent_error_uses_feed_summary_or_rejects(site_factory, make_ctx) ->
 
 
 def test_robots_disallowed_article_is_never_fetched(site_factory, make_ctx) -> None:
+    """A robots-disallowed article is rejected without any request to its page."""
     site = site_factory()
     site.add("/robots.txt", "User-agent: *\nDisallow: /private/\n", content_type="text/plain")
     link = site.add("/private/1", article_html("x", ["y"]))
@@ -136,6 +144,7 @@ def test_robots_disallowed_article_is_never_fetched(site_factory, make_ctx) -> N
 
 
 def test_retries_are_deferred_to_next_run_beyond_max_wait(site_factory, make_ctx) -> None:
+    """A retry scheduled beyond max_wait is persisted and left for the next run."""
     site = site_factory()
     link = site.add("/n/1", "boom", status=500)
     feed_url = site.add("/feed.xml", rss([{"title": "t", "link": link}]), content_type="application/rss+xml")
@@ -149,6 +158,7 @@ def test_retries_are_deferred_to_next_run_beyond_max_wait(site_factory, make_ctx
 
 
 def test_failing_feed_is_recorded_and_does_not_block_other_feeds(site_factory, make_ctx) -> None:
+    """A failing feed is recorded (status, failure count, attempt) while other feeds are still discovered."""
     good, bad = site_factory(), site_factory()
     link = good.add("/n/1", article_html("ok", ["text"]))
     feed_good = good.add("/feed.xml", rss([{"title": "g", "link": link}]), content_type="application/rss+xml")

@@ -15,12 +15,14 @@ log = get_logger("context")
 
 
 def _crash_after_from_env() -> int | None:
+    """Read the crash-injection threshold from `NEWSEARCH_CRASH_AFTER` (None when unset)."""
     value = os.environ.get("NEWSEARCH_CRASH_AFTER")
     return int(value) if value else None
 
 
 @dataclass
 class RunContext:
+    """State shared by the stages of one run: store, settings, run id, RNG, stop flag, counters."""
     store: Store
     settings: Settings
     run_id: str
@@ -32,6 +34,7 @@ class RunContext:
     commits: int = 0
 
     def after_commit(self) -> None:
+        """Count a committed transaction; kill the process once the crash-injection threshold is reached."""
         self.commits += 1
         if self.crash_after is not None and self.commits >= self.crash_after:
             log.warning("crash.injected", extra={"commits": self.commits})
