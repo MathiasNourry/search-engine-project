@@ -24,8 +24,9 @@ CATEGORIES = frozenset({"politics", "business", "tech", "health", "sport"})
 
 @dataclass(frozen=True)
 class Settings:
-    # Storage
     """Every tunable of the pipeline, with the MVP defaults; overridable per config file."""
+
+    # Storage
     db_path: Path = Path("data/newsearch.db")
     raw_dir: Path = Path("data/raw")
     log_dir: Path = Path("data/logs")
