@@ -25,6 +25,7 @@ CATEGORIES = frozenset({"politics", "business", "tech", "health", "sport"})
 @dataclass(frozen=True)
 class Settings:
     # Storage
+    """Every tunable of the pipeline, with the MVP defaults; overridable per config file."""
     db_path: Path = Path("data/newsearch.db")
     raw_dir: Path = Path("data/raw")
     log_dir: Path = Path("data/logs")
@@ -57,11 +58,13 @@ class Settings:
     half_life_hours: float = 48.0
 
     def with_overrides(self, **overrides: object) -> Settings:
+        """Copy with the given fields replaced (None values are ignored)."""
         return replace(self, **{k: v for k, v in overrides.items() if v is not None})
 
 
 @dataclass(frozen=True)
 class Feed:
+    """One RSS feed of a config: display name, URL, category."""
     name: str
     url: str
     category: str
@@ -69,6 +72,7 @@ class Feed:
 
 @dataclass(frozen=True)
 class Config:
+    """A loaded config file: name, feeds and effective settings."""
     name: str
     feeds: tuple[Feed, ...]
     settings: Settings = field(default_factory=Settings)
@@ -80,6 +84,7 @@ _SETTING_TYPES = {f.name: f.type for f in fields(Settings)}
 
 
 def _coerce_settings(raw: dict[str, object]) -> Settings:
+    """Build Settings from a TOML table, rejecting unknown keys and coercing paths and numbers."""
     unknown = set(raw) - set(_SETTING_TYPES)
     if unknown:
         raise ValueError(f"unknown settings: {sorted(unknown)}")
@@ -97,6 +102,7 @@ def _coerce_settings(raw: dict[str, object]) -> Settings:
 
 
 def load_config(path: str | Path) -> Config:
+    """Load and validate a config TOML (feeds required, known categories, no duplicate URLs)."""
     path = Path(path)
     with path.open("rb") as fh:
         data = tomllib.load(fh)

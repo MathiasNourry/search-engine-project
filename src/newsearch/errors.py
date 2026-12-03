@@ -15,6 +15,7 @@ FALLBACK_ELIGIBLE = frozenset({"robots_disallow", "http_4xx", "not_html", "too_l
 
 @dataclass
 class StageError(Exception):
+    """A failed attempt: `error_class` and `transient` decide between retry and a terminal state."""
     error_class: str
     transient: bool
     detail: str = ""
@@ -22,6 +23,7 @@ class StageError(Exception):
     retry_after_s: float | None = None
 
     def __str__(self) -> str:
+        """Compact `error_class http=status: detail` form, used in logs and `articles.last_error`."""
         status = f" http={self.http_status}" if self.http_status else ""
         return f"{self.error_class}{status}: {self.detail}".strip()
 

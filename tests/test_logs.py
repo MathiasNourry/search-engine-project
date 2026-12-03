@@ -5,6 +5,7 @@ from newsearch.logs import get_logger, run_id_var, setup_logging
 
 
 def test_json_lines_carry_run_id_and_extra(tmp_path: Path) -> None:
+    """Each log line is JSON with the run_id and the caller's extra fields."""
     log_file = tmp_path / "run.jsonl"
     setup_logging("INFO", log_file)
     token = run_id_var.set("run-123")

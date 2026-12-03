@@ -24,6 +24,7 @@ DEFAULT_PORTS = {"http": 80, "https": 443}
 
 
 def _is_tracking(key: str) -> bool:
+    """Whether a query parameter only carries tracking information."""
     k = key.lower()
     return k in TRACKING_PARAMS or k.startswith(TRACKING_PREFIXES)
 

@@ -19,7 +19,10 @@ _RESERVED = set(vars(logging.LogRecord("", 0, "", 0, "", None, None))) | {"messa
 
 
 class JsonFormatter(logging.Formatter):
+    """Format a log record as one JSON object: timestamp, level, event, run_id and `extra` fields."""
+
     def format(self, record: logging.LogRecord) -> str:
+        """Serialize the record, adding the current run_id and the caller's `extra` fields."""
         payload: dict[str, object] = {
             "ts": datetime.fromtimestamp(record.created, UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
             "level": record.levelname,
@@ -59,4 +62,5 @@ def setup_logging(level: str = "INFO", log_file: Path | None = None) -> None:
 
 
 def get_logger(name: str) -> logging.Logger:
+    """Child logger of the `newsearch` hierarchy (inherits the JSON handlers)."""
     return logging.getLogger(f"newsearch.{name}")
