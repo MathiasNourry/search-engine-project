@@ -1,0 +1,103 @@
+# Reference live config (DECISIONS §1): 5 categories x 4 feeds, non-paywalled publishers.
+# Feed URLs must be checked before a benchmark run (feeds move).
+name = "feeds_20"
+
+[[feeds]]
+name = "BBC News - World"
+url = "https://feeds.bbci.co.uk/news/world/rss.xml"
+category = "politics"
+
+[[feeds]]
+name = "The Guardian - Politics"
+url = "https://www.theguardian.com/politics/rss"
+category = "politics"
+
+[[feeds]]
+name = "NPR - Politics"
+url = "https://feeds.npr.org/1014/rss.xml"
+category = "politics"
+
+[[feeds]]
+name = "Al Jazeera - All"
+url = "https://www.aljazeera.com/xml/rss/all.xml"
+category = "politics"
+
+[[feeds]]
+name = "CNBC - Top News"
+url = "https://www.cnbc.com/id/100003114/device/rss/rss.html"
+category = "business"
+
+[[feeds]]
+name = "BBC News - Business"
+url = "https://feeds.bbci.co.uk/news/business/rss.xml"
+category = "business"
+
+[[feeds]]
+name = "The Guardian - Business"
+url = "https://www.theguardian.com/uk/business/rss"
+category = "business"
+
+[[feeds]]
+name = "NPR - Business"
+url = "https://feeds.npr.org/1006/rss.xml"
+category = "business"
+
+[[feeds]]
+name = "Ars Technica"
+url = "https://feeds.arstechnica.com/arstechnica/index"
+category = "tech"
+
+[[feeds]]
+name = "The Verge"
+url = "https://www.theverge.com/rss/index.xml"
+category = "tech"
+
+[[feeds]]
+name = "TechCrunch"
+url = "https://techcrunch.com/feed/"
+category = "tech"
+
+[[feeds]]
+name = "The Guardian - Technology"
+url = "https://www.theguardian.com/uk/technology/rss"
+category = "tech"
+
+[[feeds]]
+name = "STAT News"
+url = "https://www.statnews.com/feed/"
+category = "health"
+
+[[feeds]]
+name = "BBC News - Health"
+url = "https://feeds.bbci.co.uk/news/health/rss.xml"
+category = "health"
+
+[[feeds]]
+name = "NPR - Health"
+url = "https://feeds.npr.org/1128/rss.xml"
+category = "health"
+
+[[feeds]]
+name = "ScienceDaily - Health & Medicine"
+url = "https://www.sciencedaily.com/rss/health_medicine.xml"
+category = "health"
+
+[[feeds]]
+name = "ESPN - Top Headlines"
+url = "https://www.espn.com/espn/rss/news"
+category = "sport"
+
+[[feeds]]
+name = "BBC Sport"
+url = "https://feeds.bbci.co.uk/sport/rss.xml"
+category = "sport"
+
+[[feeds]]
+name = "The Guardian - Sport"
+url = "https://www.theguardian.com/uk/sport/rss"
+category = "sport"
+
+[[feeds]]
+name = "Sky Sports - News"
+url = "https://www.skysports.com/rss/12040"
+category = "sport"

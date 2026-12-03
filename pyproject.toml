@@ -26,3 +26,4 @@ packages = ["src/newsearch"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["src"]
