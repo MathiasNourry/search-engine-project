@@ -30,7 +30,7 @@ The MVP is "done" when:
 ## 2. Politeness
 
 - **robots.txt** is respected for feeds and article pages, parsed with `protego` (supports wildcards and `Crawl-delay`; stdlib `urllib.robotparser` does not handle wildcards). Cached per host for 24 h.
-  - robots.txt `4xx` → allow all; `5xx` / unreachable → disallow for this run (RFC 9309).
+  - robots.txt `4xx` → allow all; `5xx` / unreachable → nothing is fetched from the host (RFC 9309 full disallow), raised as the *transient* error `robots_unavailable`: articles are retried later, never rejected, and the failures count toward the circuit breaker.
 - **Minimum delay per host = max(1 s, Crawl-delay)**. Requests to one host are serialized.
 - `429` / `503` with `Retry-After` → honored (the host lane sleeps).
 - Identifying User-Agent: `newsearch-bot/0.1 (+https://github.com/MathiasNourry/search-engine-project)`.
@@ -78,12 +78,12 @@ The MVP is "done" when:
 ### Article state machine
 
 ```
-discovered ──► fetched ──► extracted ──► indexed        (success path)
-     │            │            │
-     │            │            └──► duplicate (content hash)        terminal
-     │            └──► duplicate (canonical URL)                    terminal
-     └──► rejected  (permanent: robots / 4xx / not_html / too_large / thin, no usable summary)  terminal
-     └──► dead      (transient errors, attempts exhausted)          terminal
+discovered ──► fetched ──► extracted ──► indexed               (success path)
+     │            │
+     │            └──► duplicate   (canonical URL or content hash, checked at extraction)   terminal
+     ├──► extracted (text_source = feed_summary)   permanent error + usable RSS summary (fallback)
+     ├──► rejected  (permanent: robots / 4xx / not_html / too_large / thin, no usable summary)   terminal
+     └──► dead      (transient errors, attempts exhausted; `dead_from` remembers the stage)    terminal
 ```
 Transient failures keep the item in its current status with `attempts += 1` and a future `next_attempt_at`.
 
@@ -92,7 +92,7 @@ Transient failures keep the item in its current status with `attempts += 1` and 
 Three levels, each recorded (never silently dropped) so the duplicate rate is measurable:
 
 1. **Normalized URL** → same `article_id` at discovery (two feeds linking the same article = one row).
-2. **Canonical URL** (`<link rel=canonical>`, read after fetch) → if it maps to another existing article: `duplicate`, `dup_of = <id>`.
+2. **Canonical URL** (`<link rel=canonical>`, read at extraction) → if it maps to another existing article: `duplicate`, `dup_of = <id>`.
 3. **Content hash** = `sha256(NFKC + lowercase + collapsed whitespace of extracted text)`, unique index → collision: `duplicate`.
 
 *Could (if time):* compute a 64-bit **SimHash** per article and **report** the near-duplicate rate (wire stories republished by several outlets) without filtering on it. Filtering on SimHash and re-indexing updated articles come together as the next step.
