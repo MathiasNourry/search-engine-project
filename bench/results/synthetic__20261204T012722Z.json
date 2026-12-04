@@ -1,0 +1,571 @@
+{
+  "benchmark": "B2 synthetic replay",
+  "started_at": "2026-12-04T01:27:22Z",
+  "mode": "extract",
+  "seed": {
+    "db": "data/newsearch.db",
+    "articles": 541,
+    "raw_mb": 182.41
+  },
+  "queries": [
+    "election",
+    "interest rates",
+    "inflation",
+    "football",
+    "climate change",
+    "vaccine",
+    "artificial intelligence",
+    "oil prices",
+    "court ruling",
+    "championship final",
+    "Trump says",
+    "Paraguay first",
+    "Jensen Huang",
+    "tiny injectable",
+    "Scientists create",
+    "Microsoft worker",
+    "YouTube base",
+    "Hero World",
+    "Here safely",
+    "Huang Nvidia"
+  ],
+  "repeat": 5,
+  "settings": {
+    "extract_workers": 4,
+    "batch_size": 200,
+    "extract_timeout_s": 10.0
+  },
+  "environment": {
+    "newsearch": "0.1.0",
+    "python": "3.13.18",
+    "platform": "Linux-6.8.0-151-generic-x86_64-with-glibc2.39",
+    "cpu_count": 8,
+    "sqlite": "3.54.1"
+  },
+  "results": [
+    {
+      "factor": 1,
+      "articles": 541,
+      "generation_s": 3.32,
+      "indexed": 541,
+      "duplicate": 0,
+      "rejected": 0,
+      "dead": 0,
+      "index_consistent": true,
+      "extract_wall_s": 5.88,
+      "extract_per_s": 92.07,
+      "index_wall_s": 0.56,
+      "index_per_s": 974.59,
+      "pipeline_per_s": 84.01,
+      "capacity_articles_per_day": 7258137,
+      "db_bytes": 6537216,
+      "db_mb": 6.54,
+      "raw_bytes": 30265881,
+      "raw_mb": 30.27,
+      "search": {
+        "queries": 20,
+        "runs": 100,
+        "ms_p50": 0.3,
+        "ms_p95": 0.5,
+        "ms_max": 0.56,
+        "avg_hits": 8.5
+      },
+      "run_summary": {
+        "run_id": "20261204T012726Z-ad21",
+        "config": "synthetic_x1",
+        "status": "completed",
+        "started_at": "2026-12-04T01:27:26.115Z",
+        "ended_at": "2026-12-04T01:27:32.552Z",
+        "duration_s": 6.44,
+        "settings": {
+          "db_path": "data/bench/synthetic/x1/newsearch.db",
+          "raw_dir": "data/bench/synthetic/x1/raw",
+          "log_dir": "data/bench/synthetic/x1/logs",
+          "results_dir": "data/bench/synthetic/x1/results",
+          "user_agent": "newsearch-bot/0.1 (+https://github.com/MathiasNourry/search-engine-project)",
+          "min_host_delay_s": "1.0",
+          "max_in_flight": "16",
+          "robots_ttl_s": "86400.0",
+          "connect_timeout_s": "5.0",
+          "read_timeout_s": "10.0",
+          "total_timeout_s": "20.0",
+          "max_body_bytes": "5000000",
+          "max_attempts": "5",
+          "backoff_base_s": "5.0",
+          "backoff_cap_s": "300.0",
+          "breaker_threshold": "5",
+          "max_wait_s": "0.0",
+          "extract_workers": "4",
+          "extract_timeout_s": "10.0",
+          "min_text_chars": "200",
+          "batch_size": "200",
+          "title_weight": "5.0",
+          "body_weight": "1.0",
+          "recency_floor": "0.5",
+          "half_life_hours": "48.0"
+        },
+        "environment": {
+          "newsearch": "0.1.0",
+          "python": "3.13.18",
+          "platform": "Linux-6.8.0-151-generic-x86_64-with-glibc2.39",
+          "sqlite": "3.54.1"
+        },
+        "stages": {
+          "discover": {
+            "wall_s": null,
+            "attempts": 0,
+            "succeeded": 0,
+            "throughput_per_s": null,
+            "outcomes": {},
+            "error_classes": {},
+            "failure_rate": null,
+            "latency_ms_p50": null,
+            "latency_ms_p95": null
+          },
+          "fetch": {
+            "wall_s": null,
+            "attempts": 0,
+            "succeeded": 0,
+            "throughput_per_s": null,
+            "outcomes": {},
+            "error_classes": {},
+            "failure_rate": null,
+            "latency_ms_p50": null,
+            "latency_ms_p95": null
+          },
+          "extract": {
+            "wall_s": 5.88,
+            "attempts": 541,
+            "succeeded": 541,
+            "throughput_per_s": 92.07,
+            "outcomes": {
+              "ok": 541
+            },
+            "error_classes": {},
+            "failure_rate": 0.0,
+            "latency_ms_p50": 35.91,
+            "latency_ms_p95": 69.18
+          },
+          "index": {
+            "wall_s": 0.56,
+            "attempts": 541,
+            "succeeded": 541,
+            "throughput_per_s": 974.59,
+            "outcomes": {
+              "ok": 541
+            },
+            "error_classes": {},
+            "failure_rate": 0.0,
+            "latency_ms_p50": 0.21,
+            "latency_ms_p95": 0.53
+          }
+        },
+        "discover": {
+          "feeds_ok": 0,
+          "feeds_not_modified": 0,
+          "feeds_failed": 0,
+          "feed_304_rate": null,
+          "entries_seen": 0,
+          "new_articles": 0,
+          "already_known": 0,
+          "invalid_links": 0
+        },
+        "dedup": {
+          "url_level_rate": null,
+          "canonical": 0,
+          "content_hash": 0,
+          "doc_level_rate": 0.0
+        },
+        "extraction": {
+          "extracted": 541,
+          "from_page": 541,
+          "from_feed_summary": 0,
+          "avg_words": 907.7,
+          "thin_content": 0
+        },
+        "politeness": {
+          "robots_blocked": 0,
+          "robots_unavailable": 0,
+          "paused_hosts": [],
+          "bytes_fetched": 0
+        },
+        "freshness": {
+          "indexed_in_run": 541,
+          "with_publication_date": 541,
+          "freshness_lag_h_p50": 24.55,
+          "freshness_lag_h_p95": 673.36,
+          "discovery_lag_h_p50": 24.55,
+          "discovery_lag_h_p95": 673.35
+        },
+        "hosts": {},
+        "totals": {
+          "by_status": {
+            "discovered": 0,
+            "fetched": 0,
+            "extracted": 0,
+            "indexed": 541,
+            "duplicate": 0,
+            "rejected": 0,
+            "dead": 0
+          },
+          "fts_documents": 541,
+          "index_consistent": true
+        },
+        "report_files": [
+          "data/bench/synthetic/x1/results/synthetic_x1__20261204T012726Z-ad21.json",
+          "data/bench/synthetic/x1/results/synthetic_x1__20261204T012726Z-ad21.md"
+        ]
+      }
+    },
+    {
+      "factor": 10,
+      "articles": 5410,
+      "generation_s": 32.36,
+      "indexed": 3862,
+      "duplicate": 1548,
+      "rejected": 0,
+      "dead": 0,
+      "index_consistent": true,
+      "extract_wall_s": 69.05,
+      "extract_per_s": 78.35,
+      "index_wall_s": 3.94,
+      "index_per_s": 980.57,
+      "pipeline_per_s": 52.91,
+      "capacity_articles_per_day": 4571541,
+      "db_bytes": 48676864,
+      "db_mb": 48.68,
+      "raw_bytes": 302659049,
+      "raw_mb": 302.66,
+      "search": {
+        "queries": 20,
+        "runs": 100,
+        "ms_p50": 0.88,
+        "ms_p95": 2.81,
+        "ms_max": 3.02,
+        "avg_hits": 10.0
+      },
+      "run_summary": {
+        "run_id": "20261204T012805Z-91c3",
+        "config": "synthetic_x10",
+        "status": "completed",
+        "started_at": "2026-12-04T01:28:05.032Z",
+        "ended_at": "2026-12-04T01:29:18.025Z",
+        "duration_s": 72.99,
+        "settings": {
+          "db_path": "data/bench/synthetic/x10/newsearch.db",
+          "raw_dir": "data/bench/synthetic/x10/raw",
+          "log_dir": "data/bench/synthetic/x10/logs",
+          "results_dir": "data/bench/synthetic/x10/results",
+          "user_agent": "newsearch-bot/0.1 (+https://github.com/MathiasNourry/search-engine-project)",
+          "min_host_delay_s": "1.0",
+          "max_in_flight": "16",
+          "robots_ttl_s": "86400.0",
+          "connect_timeout_s": "5.0",
+          "read_timeout_s": "10.0",
+          "total_timeout_s": "20.0",
+          "max_body_bytes": "5000000",
+          "max_attempts": "5",
+          "backoff_base_s": "5.0",
+          "backoff_cap_s": "300.0",
+          "breaker_threshold": "5",
+          "max_wait_s": "0.0",
+          "extract_workers": "4",
+          "extract_timeout_s": "10.0",
+          "min_text_chars": "200",
+          "batch_size": "200",
+          "title_weight": "5.0",
+          "body_weight": "1.0",
+          "recency_floor": "0.5",
+          "half_life_hours": "48.0"
+        },
+        "environment": {
+          "newsearch": "0.1.0",
+          "python": "3.13.18",
+          "platform": "Linux-6.8.0-151-generic-x86_64-with-glibc2.39",
+          "sqlite": "3.54.1"
+        },
+        "stages": {
+          "discover": {
+            "wall_s": null,
+            "attempts": 0,
+            "succeeded": 0,
+            "throughput_per_s": null,
+            "outcomes": {},
+            "error_classes": {},
+            "failure_rate": null,
+            "latency_ms_p50": null,
+            "latency_ms_p95": null
+          },
+          "fetch": {
+            "wall_s": null,
+            "attempts": 0,
+            "succeeded": 0,
+            "throughput_per_s": null,
+            "outcomes": {},
+            "error_classes": {},
+            "failure_rate": null,
+            "latency_ms_p50": null,
+            "latency_ms_p95": null
+          },
+          "extract": {
+            "wall_s": 69.05,
+            "attempts": 5410,
+            "succeeded": 5410,
+            "throughput_per_s": 78.35,
+            "outcomes": {
+              "ok": 3862,
+              "duplicate": 1548
+            },
+            "error_classes": {},
+            "failure_rate": 0.0,
+            "latency_ms_p50": 44.29,
+            "latency_ms_p95": 79.4
+          },
+          "index": {
+            "wall_s": 3.94,
+            "attempts": 3862,
+            "succeeded": 3862,
+            "throughput_per_s": 980.57,
+            "outcomes": {
+              "ok": 3862
+            },
+            "error_classes": {},
+            "failure_rate": 0.0,
+            "latency_ms_p50": 0.2,
+            "latency_ms_p95": 0.49
+          }
+        },
+        "discover": {
+          "feeds_ok": 0,
+          "feeds_not_modified": 0,
+          "feeds_failed": 0,
+          "feed_304_rate": null,
+          "entries_seen": 0,
+          "new_articles": 0,
+          "already_known": 0,
+          "invalid_links": 0
+        },
+        "dedup": {
+          "url_level_rate": null,
+          "canonical": 1539,
+          "content_hash": 9,
+          "doc_level_rate": 0.2861
+        },
+        "extraction": {
+          "extracted": 3862,
+          "from_page": 3862,
+          "from_feed_summary": 0,
+          "avg_words": 916.7,
+          "thin_content": 0
+        },
+        "politeness": {
+          "robots_blocked": 0,
+          "robots_unavailable": 0,
+          "paused_hosts": [],
+          "bytes_fetched": 0
+        },
+        "freshness": {
+          "indexed_in_run": 3862,
+          "with_publication_date": 3862,
+          "freshness_lag_h_p50": 16.36,
+          "freshness_lag_h_p95": 225.03,
+          "discovery_lag_h_p50": 16.33,
+          "discovery_lag_h_p95": 225.0
+        },
+        "hosts": {},
+        "totals": {
+          "by_status": {
+            "discovered": 0,
+            "fetched": 0,
+            "extracted": 0,
+            "indexed": 3862,
+            "duplicate": 1548,
+            "rejected": 0,
+            "dead": 0
+          },
+          "fts_documents": 3862,
+          "index_consistent": true
+        },
+        "report_files": [
+          "data/bench/synthetic/x10/results/synthetic_x10__20261204T012805Z-91c3.json",
+          "data/bench/synthetic/x10/results/synthetic_x10__20261204T012805Z-91c3.md"
+        ]
+      }
+    },
+    {
+      "factor": 100,
+      "articles": 54100,
+      "generation_s": 322.77,
+      "indexed": 37072,
+      "duplicate": 17028,
+      "rejected": 0,
+      "dead": 0,
+      "index_consistent": true,
+      "extract_wall_s": 868.96,
+      "extract_per_s": 62.26,
+      "index_wall_s": 37.3,
+      "index_per_s": 993.8,
+      "pipeline_per_s": 40.91,
+      "capacity_articles_per_day": 3534329,
+      "db_bytes": 459423744,
+      "db_mb": 459.42,
+      "raw_bytes": 3026706277,
+      "raw_mb": 3026.71,
+      "search": {
+        "queries": 20,
+        "runs": 100,
+        "ms_p50": 6.03,
+        "ms_p95": 13.38,
+        "ms_max": 18.19,
+        "avg_hits": 10.0
+      },
+      "run_summary": {
+        "run_id": "20261204T013441Z-cb44",
+        "config": "synthetic_x100",
+        "status": "completed",
+        "started_at": "2026-12-04T01:34:41.225Z",
+        "ended_at": "2026-12-04T01:49:47.498Z",
+        "duration_s": 906.27,
+        "settings": {
+          "db_path": "data/bench/synthetic/x100/newsearch.db",
+          "raw_dir": "data/bench/synthetic/x100/raw",
+          "log_dir": "data/bench/synthetic/x100/logs",
+          "results_dir": "data/bench/synthetic/x100/results",
+          "user_agent": "newsearch-bot/0.1 (+https://github.com/MathiasNourry/search-engine-project)",
+          "min_host_delay_s": "1.0",
+          "max_in_flight": "16",
+          "robots_ttl_s": "86400.0",
+          "connect_timeout_s": "5.0",
+          "read_timeout_s": "10.0",
+          "total_timeout_s": "20.0",
+          "max_body_bytes": "5000000",
+          "max_attempts": "5",
+          "backoff_base_s": "5.0",
+          "backoff_cap_s": "300.0",
+          "breaker_threshold": "5",
+          "max_wait_s": "0.0",
+          "extract_workers": "4",
+          "extract_timeout_s": "10.0",
+          "min_text_chars": "200",
+          "batch_size": "200",
+          "title_weight": "5.0",
+          "body_weight": "1.0",
+          "recency_floor": "0.5",
+          "half_life_hours": "48.0"
+        },
+        "environment": {
+          "newsearch": "0.1.0",
+          "python": "3.13.18",
+          "platform": "Linux-6.8.0-151-generic-x86_64-with-glibc2.39",
+          "sqlite": "3.54.1"
+        },
+        "stages": {
+          "discover": {
+            "wall_s": null,
+            "attempts": 0,
+            "succeeded": 0,
+            "throughput_per_s": null,
+            "outcomes": {},
+            "error_classes": {},
+            "failure_rate": null,
+            "latency_ms_p50": null,
+            "latency_ms_p95": null
+          },
+          "fetch": {
+            "wall_s": null,
+            "attempts": 0,
+            "succeeded": 0,
+            "throughput_per_s": null,
+            "outcomes": {},
+            "error_classes": {},
+            "failure_rate": null,
+            "latency_ms_p50": null,
+            "latency_ms_p95": null
+          },
+          "extract": {
+            "wall_s": 868.96,
+            "attempts": 54100,
+            "succeeded": 54100,
+            "throughput_per_s": 62.26,
+            "outcomes": {
+              "ok": 37072,
+              "duplicate": 17028
+            },
+            "error_classes": {},
+            "failure_rate": 0.0,
+            "latency_ms_p50": 50.21,
+            "latency_ms_p95": 129.37
+          },
+          "index": {
+            "wall_s": 37.3,
+            "attempts": 37072,
+            "succeeded": 37072,
+            "throughput_per_s": 993.8,
+            "outcomes": {
+              "ok": 37072
+            },
+            "error_classes": {},
+            "failure_rate": 0.0,
+            "latency_ms_p50": 0.18,
+            "latency_ms_p95": 0.35
+          }
+        },
+        "discover": {
+          "feeds_ok": 0,
+          "feeds_not_modified": 0,
+          "feeds_failed": 0,
+          "feed_304_rate": null,
+          "entries_seen": 0,
+          "new_articles": 0,
+          "already_known": 0,
+          "invalid_links": 0
+        },
+        "dedup": {
+          "url_level_rate": null,
+          "canonical": 16929,
+          "content_hash": 99,
+          "doc_level_rate": 0.3148
+        },
+        "extraction": {
+          "extracted": 37072,
+          "from_page": 37072,
+          "from_feed_summary": 0,
+          "avg_words": 918.1,
+          "thin_content": 0
+        },
+        "politeness": {
+          "robots_blocked": 0,
+          "robots_unavailable": 0,
+          "paused_hosts": [],
+          "bytes_fetched": 0
+        },
+        "freshness": {
+          "indexed_in_run": 37072,
+          "with_publication_date": 37072,
+          "freshness_lag_h_p50": 16.33,
+          "freshness_lag_h_p95": 207.95,
+          "discovery_lag_h_p50": 15.99,
+          "discovery_lag_h_p95": 207.61
+        },
+        "hosts": {},
+        "totals": {
+          "by_status": {
+            "discovered": 0,
+            "fetched": 0,
+            "extracted": 0,
+            "indexed": 37072,
+            "duplicate": 17028,
+            "rejected": 0,
+            "dead": 0
+          },
+          "fts_documents": 37072,
+          "index_consistent": true
+        },
+        "report_files": [
+          "data/bench/synthetic/x100/results/synthetic_x100__20261204T013441Z-cb44.json",
+          "data/bench/synthetic/x100/results/synthetic_x100__20261204T013441Z-cb44.md"
+        ]
+      }
+    }
+  ]
+}
