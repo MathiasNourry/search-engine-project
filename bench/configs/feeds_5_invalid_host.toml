@@ -1,0 +1,33 @@
+# Smallest live config: one feed per category, five different publishers.
+# Feed URLs must be checked before a benchmark run (feeds move).
+name = "feeds_5_invalid_host"
+
+[[feeds]]
+name = "Invalid feeds"
+url = "https://feed.invalid/rss"
+category = "politics"
+
+[[feeds]]
+name = "BBC News - World"
+url = "https://feeds.bbci.co.uk/news/world/rss.xml"
+category = "politics"
+
+[[feeds]]
+name = "CNBC - Top News"
+url = "https://www.cnbc.com/id/100003114/device/rss/rss.html"
+category = "business"
+
+[[feeds]]
+name = "Ars Technica"
+url = "https://feeds.arstechnica.com/arstechnica/index"
+category = "tech"
+
+[[feeds]]
+name = "STAT News"
+url = "https://www.statnews.com/feed/"
+category = "health"
+
+[[feeds]]
+name = "ESPN - Top Headlines"
+url = "https://www.espn.com/espn/rss/news"
+category = "sport"

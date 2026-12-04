@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS articles (
 );
 CREATE INDEX IF NOT EXISTS ix_articles_queue ON articles(status, next_attempt_at);
 CREATE INDEX IF NOT EXISTS ix_articles_canonical ON articles(canonical_url);
+CREATE INDEX IF NOT EXISTS ix_articles_url ON articles(url);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_articles_content_hash
     ON articles(content_hash) WHERE content_hash IS NOT NULL AND status <> 'duplicate';
 
