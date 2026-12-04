@@ -166,3 +166,39 @@ in the report, not a crash.
 Two details:
 - **Why `robots_unavailable`:** that's the error class because the first request to a new host is for its robots.txt, and it's that request which fails (the name doesn't resolve). The underlying network error is kept in the feed's `last_error`.
 - **Why no pause:** one failure stays below the circuit-breaker threshold (5 in a row), so the host isn't paused.
+
+## 2. Limits and next steps (outside the 4 h budget)
+
+### 2.1 What the runs already show
+- **Fetch is bounded by politeness, not by the machine.** With one request per second per host, the fetch stage
+  lasts as long as the busiest host's queue, not the total number of articles. In the cold run of §1.1, ESPN
+  (45 articles, the busiest host) sets fetch at 45.6 s; same in §1.3 (45 articles, 45.0 s).
+- **Extraction is the first machine-bound stage to give way.** A synthetic benchmark (`bench --synthetic`,
+  corpus copied ×1 to ×100) showed extraction slowing as the corpus grew, and exposed a full-table scan in the
+  duplicate lookup, since fixed by an index on `articles.url`.
+
+### 2.2 Tests not completed
+- **Synthetic benchmark:** its numbers are not reported. Copy generation leaked canonical URLs (≈ 31 % of copies
+  collapsed as duplicates), and identical vocabulary across copies makes search latency a worst case. Next: fix
+  the copies, then re-run ×1–×100 with extraction and ×1000 index-only, with the `articles.url` index.
+- **Steady state:** hourly runs over 24 h, to measure the real articles/day of the feeds and the freshness lag
+  outside a cold start.
+- **Feeds axis:** a `feeds_50` config, to confirm the politeness model with more hosts.
+- **Relevance:** the hand-judged query set planned as a success criterion (DECISIONS §0) was not built. Manual
+  searches returned results of uneven relevance; search quality was deliberately left aside in favour of the
+  pipeline.
+
+### 2.3 Directions to scale
+- **More hosts, not faster hosts.** A single host's queue drains at 1 request/s whatever the infrastructure.
+  Distributed fetch workers, each owning a set of hosts (so politeness stays local to one worker), raise the
+  number of hosts handled in parallel. They don't speed up one big publisher. In steady state each poll only
+  brings the articles published since the last one, so politeness mostly weighs on cold starts and backfills.
+- **A continuous pipeline.** Stages currently wait for each other: extraction starts once the slowest host's
+  queue is done. Running them as concurrent workers lets a fast host's articles be extracted and searchable
+  within seconds instead of waiting for the slowest queue (≈ 45 s on feeds_5). The gain is freshness more than
+  throughput (extract + index are ≈ 5 % of a cold run). The articles table is already the work queue (each
+  stage claims by status) but SQLite single-writer is the bottleneck; in WAL mode SQLite allows only one write at 
+  a time (even if at our scale the lock won't be saturated it'll be a limit at scale). Many track to move on at scale: 
+  - row-level locks to manage many workers write concurrently;
+  - split state and indexing database to avoid conflict AND allow to have a dedicated db technology based on the need 
+  (state = OLTP transaction -> Postgres | search = dedicated fuzzy matching, ranking... algo -> Elasticsearch)
