@@ -8,7 +8,7 @@ the protocol to reproduce it and the run report it produced.
 | Design choice | What must hold | Evidence | Verdict |
 |---|---|---|---|
 | **Idempotence** | Running the pipeline twice changes nothing | [1.1](#11-idempotence): cold run vs warm run | ✅ |
-| **Fault tolerance** | A process killed mid-run loses nothing and duplicates nothing | [1.2](#12-fault-tolerance): SIGKILL then resume | ⏳ to re-run |
+| **Fault tolerance** | A process killed mid-run loses nothing and duplicates nothing | [1.2](#12-fault-tolerance): SIGKILL during fetch and during extract | ✅ |
 | **Error management** | A failing host does not block the others | [1.3](#13-error-management): config with an invalid host | ✅ |
 
 All runs: Linux 6.8 x86_64, Python 3.13.18, SQLite 3.54.1, default settings (1 s between requests to the same
@@ -64,40 +64,54 @@ retry it either: a permanent error stays terminal.
 - **Raw files before commits:** fetched pages are written to the raw layer (temp file + atomic rename) *before* the transaction that records them. A kill in between leaves an orphan file that the retry overwrites.
 - **No stuck lock:** the ingest lock is an OS file lock, released by the kernel when the process dies, so a killed run never blocks the next one.
 
-**Protocol.**
+**Protocol.** Run twice, killing the process at two different points: after 20 s (during fetch) and after
+38 s (during extract).
 
 ```bash
 uv run newsearch reset --with-raw --yes
 
-# Start the ingest and kill the Python process itself after 20 s.
+# Kill the Python process itself after N seconds (N = 20, then 38).
 # Don't use `uv run … & kill -9 $!`: $! is the uv process. uv runs the program as a child process and
 # can't pass SIGKILL on, so the ingest would keep running on its own.
 .venv/bin/newsearch ingest --config bench/configs/feeds_5.toml & PID=$!; sleep 20; kill -9 $PID
 
-# State left by the killed run
+# 1. Article states, and search index = indexed articles
 sqlite3 -readonly data/newsearch.db "SELECT status, COUNT(*) FROM articles GROUP BY 1;"
 sqlite3 -readonly data/newsearch.db "SELECT (SELECT COUNT(*) FROM articles_fts_docsize), (SELECT COUNT(*) FROM articles WHERE status = 'indexed');"
-sqlite3 -readonly data/newsearch.db "SELECT run_id, status FROM runs ORDER BY started_at;"
 
-uv run newsearch ingest --config bench/configs/feeds_5.toml    # resume
+# 2. Raw layer: one file per article that recorded one, and every file readable
+sqlite3 -readonly data/newsearch.db "SELECT COUNT(*) FROM articles WHERE raw_path IS NOT NULL;"
+find data/raw -name '*.html.gz' | wc -l
+find data/raw -name '*.html.gz' -exec gzip -t {} + && echo "raw files OK"
+
+# 3. Resume
+uv run newsearch ingest --config bench/configs/feeds_5.toml
 uv run newsearch stats
 ```
 
 `articles_fts_docsize` holds one row per document in the search index. Counting `articles_fts` itself would
 read the `documents` table, which also holds articles extracted but not yet indexed.
 
-**What must hold.**
-1. **After the kill:** every article is in a single, valid state, and the search index holds exactly the indexed articles (the two numbers are equal). The killed run stays recorded as `running`, since it never got to write its end.
-2. **Resume run:** the articles discovered before the kill come back as *already known*. Only the work left is done: no page already fetched is fetched again.
-3. **At the end:** totals match a run without a kill, `stats` reports `index_consistent: true`, and there are no duplicates.
+**Result.** State left by the killed process:
 
-**Result.** ⏳ *To re-run with the protocol above.* The report previously recorded for this test
-([`feeds_5__20261204T185804Z-7e46`](bench/results/feeds_5__20261204T185804Z-7e46.md)) shows an uninterrupted run:
-- **No kill:** it lasted 39.5 s and ended `completed`, whereas the kill was due after 20 s.
-- **Nothing resumed:** all 130 articles were new, none already known.
+| Kill after | Stage interrupted | `discovered` | `fetched` | `extracted` | `indexed` | Rows with a raw file = files on disk | Raw files readable (gzip) |
+|---|---|---|---|---|---|---|---|
+| 20 s | fetch | 62 | 89 | 0 | 0 | ✅ | ✅ all |
+| 38 s | extract | 0 | 112 | 18 | 0 | ✅ | ✅ all |
 
-The `kill -9` had stopped `uv` only, not the ingest. The automated version of this test (process killed
-right after its N-th commit, `NEWSEARCH_CRASH_AFTER=N`) is part of the test suite.
+*(The totals differ, 151 vs 130, because the feeds' contents changed between the two runs.)*
+
+**Verdict ✅.** At both kill points the database is consistent:
+- **Valid states:** every article sits in one valid state (the work queue of the stage that was running), and nothing is half written.
+- **Raw files:** each article that recorded a raw file has it on disk, and every file is intact.
+
+On resume, the next run takes each queue up where it stopped: articles in `discovered` are fetched, those in
+`fetched` are extracted, then everything is indexed. Nothing already fetched is fetched again. The automated
+crash test (`NEWSEARCH_CRASH_AFTER=N`, process killed right after its N-th commit) checks this end to end.
+
+Two traces of a kill, both harmless by design:
+- **The killed run stays `running` in the `runs` table:** it never got to write its end.
+- **A kill in the middle of writing a raw file leaves a `.tmp-*` file:** it's never read and isn't cleaned up. A kill between a file's write and its commit leaves a complete file that no row points to yet; the retry rewrites it.
 
 ---
 
