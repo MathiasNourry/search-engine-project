@@ -12,11 +12,11 @@ import sqlite3
 import unicodedata
 from collections.abc import Awaitable, Callable
 
-from .context import RunContext
-from .errors import FALLBACK_ELIGIBLE, StageError, decide_failure
-from .logs import get_logger
-from .urls import normalize_url
-from .util import from_iso, iso_in, now_iso, utcnow
+from newsearch.context import RunContext
+from newsearch.utils.errors import FALLBACK_ELIGIBLE, StageError, decide_failure
+from newsearch.monitoring.logs import get_logger
+from newsearch.utils.urls import normalize_url
+from newsearch.utils.util import from_iso, iso_in, now_iso, utcnow
 
 log = get_logger("stages")
 

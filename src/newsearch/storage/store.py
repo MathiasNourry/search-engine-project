@@ -18,8 +18,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from .config import Feed
-from .urls import host_of
+from newsearch.config import Feed
+from newsearch.utils.urls import host_of
 
 STATUSES = ("discovered", "fetched", "extracted", "indexed", "duplicate", "rejected", "dead")
 TERMINAL_STATUSES = frozenset({"indexed", "duplicate", "rejected", "dead"})

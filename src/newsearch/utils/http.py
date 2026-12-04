@@ -20,10 +20,10 @@ from urllib.parse import urlsplit
 import httpx
 from protego import Protego
 
-from .config import Settings
-from .errors import StageError, classify_http_status, parse_retry_after
-from .logs import get_logger
-from .urls import host_of
+from newsearch.config import Settings
+from newsearch.utils.errors import StageError, classify_http_status, parse_retry_after
+from newsearch.monitoring.logs import get_logger
+from newsearch.utils.urls import host_of
 
 log = get_logger("http")
 

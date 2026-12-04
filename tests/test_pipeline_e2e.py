@@ -10,8 +10,8 @@ from pathlib import Path
 
 from newsearch.cli import main
 from newsearch.config import Config, Feed, Settings
-from newsearch.pipeline import run_ingest
-from newsearch.store import Store
+from newsearch.pipeline.main import run_ingest
+from newsearch.storage.store import Store
 
 from .helpers import FAST, article_html, rss
 

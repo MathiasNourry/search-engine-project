@@ -11,17 +11,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .config import Config
-from .context import RunContext
-from .discover import run_discover
-from .extract import run_extract
-from .fetch import run_fetch
-from .http import PoliteClient
-from .index import run_index
-from .logs import get_logger, run_id_var, setup_logging
-from .metrics import build_summary, write_report
-from .store import Store
-from .util import now_iso
+from newsearch.config import Config
+from newsearch.context import RunContext
+from newsearch.pipeline.discover import run_discover
+from newsearch.pipeline.extract import run_extract
+from newsearch.pipeline.fetch import run_fetch
+from newsearch.utils.http import PoliteClient
+from newsearch.pipeline.index import run_index
+from newsearch.monitoring.logs import get_logger, run_id_var, setup_logging
+from newsearch.monitoring.metrics import build_summary, write_report
+from newsearch.storage.store import Store
+from newsearch.utils.util import now_iso
 
 log = get_logger("pipeline")
 

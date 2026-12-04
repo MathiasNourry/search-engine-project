@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from newsearch.logs import get_logger, run_id_var, setup_logging
+from newsearch.monitoring.logs import get_logger, run_id_var, setup_logging
 
 
 def test_json_lines_carry_run_id_and_extra(tmp_path: Path) -> None:

@@ -4,11 +4,11 @@ import asyncio
 from pathlib import Path
 
 from newsearch.config import Feed
-from newsearch.discover import run_discover
-from newsearch.fetch import run_fetch
-from newsearch.http import PoliteClient
-from newsearch.raw import read_raw
-from newsearch.util import now_iso
+from newsearch.pipeline.discover import run_discover
+from newsearch.pipeline.fetch import run_fetch
+from newsearch.utils.http import PoliteClient
+from newsearch.utils.raw import read_raw
+from newsearch.utils.util import now_iso
 
 from .helpers import article_html, rss
 

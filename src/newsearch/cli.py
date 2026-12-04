@@ -17,11 +17,11 @@ import json
 import sys
 from pathlib import Path
 
-from .config import Config, Settings, load_config
-from .pipeline import STAGES, run_ingest
-from .search import search
-from .store import Store
-from .util import now_iso
+from newsearch.config import Config, Settings, load_config
+from newsearch.pipeline.main import STAGES, run_ingest
+from newsearch.search import search
+from newsearch.storage.store import Store
+from newsearch.utils.util import now_iso
 
 DEFAULT_CONFIG = Path("bench/configs/feeds_20.toml")
 
