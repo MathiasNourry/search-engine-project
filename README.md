@@ -8,6 +8,7 @@ lost or duplicated articles), **observable** (JSON logs, a metrics report per ru
 Everything runs on one laptop: Python + one SQLite file. Nothing to install or run as a server.
 
 - Design decisions and their rationale: [DECISIONS.md](DECISIONS.md)
+- Measured performance, bottlenecks and scaling path: [ARCHITECTURE.md](ARCHITECTURE.md)
 - Tutorial from a fresh laptop: [§3](#3-tutorial-from-zero-to-hero)
 - Every CLI option: [§4](#4-cli-reference) · every config setting: [§5](#5-configuration-reference)
 
