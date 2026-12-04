@@ -1,0 +1,185 @@
+{
+  "run_id": "20261204T183741Z-7cf7",
+  "config": "feeds_5",
+  "status": "completed",
+  "started_at": "2026-12-04T18:37:41.447Z",
+  "ended_at": "2026-12-04T18:38:30.936Z",
+  "duration_s": 49.49,
+  "settings": {
+    "db_path": "data/newsearch.db",
+    "raw_dir": "data/raw",
+    "log_dir": "data/logs",
+    "results_dir": "bench/results",
+    "user_agent": "newsearch-bot/0.1 (+https://github.com/MathiasNourry/search-engine-project)",
+    "min_host_delay_s": "1.0",
+    "max_in_flight": "16",
+    "robots_ttl_s": "86400.0",
+    "connect_timeout_s": "5.0",
+    "read_timeout_s": "10.0",
+    "total_timeout_s": "20.0",
+    "max_body_bytes": "5000000",
+    "max_attempts": "5",
+    "backoff_base_s": "5.0",
+    "backoff_cap_s": "300.0",
+    "breaker_threshold": "5",
+    "max_wait_s": "60.0",
+    "extract_workers": "4",
+    "extract_timeout_s": "10.0",
+    "min_text_chars": "200",
+    "batch_size": "200",
+    "title_weight": "5.0",
+    "body_weight": "1.0",
+    "recency_floor": "0.5",
+    "half_life_hours": "48.0"
+  },
+  "environment": {
+    "newsearch": "0.1.0",
+    "python": "3.13.18",
+    "platform": "Linux-6.8.0-151-generic-x86_64-with-glibc2.39",
+    "sqlite": "3.54.1"
+  },
+  "stages": {
+    "discover": {
+      "wall_s": 1.15,
+      "attempts": 5,
+      "succeeded": 5,
+      "throughput_per_s": 4.34,
+      "outcomes": {
+        "ok": 5
+      },
+      "error_classes": {},
+      "failure_rate": 0.0,
+      "latency_ms_p50": 1042.34,
+      "latency_ms_p95": 1127.34
+    },
+    "fetch": {
+      "wall_s": 45.57,
+      "attempts": 150,
+      "succeeded": 150,
+      "throughput_per_s": 3.29,
+      "outcomes": {
+        "ok": 150
+      },
+      "error_classes": {},
+      "failure_rate": 0.0,
+      "latency_ms_p50": 113.96,
+      "latency_ms_p95": 527.41
+    },
+    "extract": {
+      "wall_s": 2.53,
+      "attempts": 150,
+      "succeeded": 149,
+      "throughput_per_s": 58.81,
+      "outcomes": {
+        "ok": 149,
+        "rejected": 1
+      },
+      "error_classes": {
+        "thin_content": 1
+      },
+      "failure_rate": 0.0067,
+      "latency_ms_p50": 51.52,
+      "latency_ms_p95": 111.17
+    },
+    "index": {
+      "wall_s": 0.2,
+      "attempts": 149,
+      "succeeded": 149,
+      "throughput_per_s": 746.12,
+      "outcomes": {
+        "ok": 149
+      },
+      "error_classes": {},
+      "failure_rate": 0.0,
+      "latency_ms_p50": 0.2,
+      "latency_ms_p95": 0.69
+    }
+  },
+  "discover": {
+    "feeds_ok": 5,
+    "feeds_not_modified": 0,
+    "feeds_failed": 0,
+    "feed_304_rate": 0.0,
+    "entries_seen": 150,
+    "new_articles": 150,
+    "already_known": 0,
+    "invalid_links": 0
+  },
+  "dedup": {
+    "url_level_rate": 0.0,
+    "canonical": 0,
+    "content_hash": 0,
+    "doc_level_rate": 0.0
+  },
+  "extraction": {
+    "extracted": 149,
+    "from_page": 149,
+    "from_feed_summary": 0,
+    "avg_words": 1253.0,
+    "thin_content": 1
+  },
+  "politeness": {
+    "robots_blocked": 0,
+    "robots_unavailable": 0,
+    "paused_hosts": [],
+    "bytes_fetched": 53299050
+  },
+  "freshness": {
+    "indexed_in_run": 149,
+    "with_publication_date": 149,
+    "freshness_lag_h_p50": 4.63,
+    "freshness_lag_h_p95": 29.38,
+    "discovery_lag_h_p50": 4.62,
+    "discovery_lag_h_p95": 29.37
+  },
+  "hosts": {
+    "arstechnica.com": {
+      "ok": 20,
+      "latency_ms_p50": 109.41,
+      "latency_ms_p95": 303.55,
+      "delay_s": 1.0,
+      "paused": false
+    },
+    "www.bbc.co.uk": {
+      "ok": 35,
+      "latency_ms_p50": 13.12,
+      "latency_ms_p95": 35.94,
+      "delay_s": 1.0,
+      "paused": false
+    },
+    "www.cnbc.com": {
+      "ok": 30,
+      "latency_ms_p50": 170.47,
+      "latency_ms_p95": 511.23,
+      "delay_s": 1.0,
+      "paused": false
+    },
+    "www.espn.com": {
+      "ok": 45,
+      "latency_ms_p50": 228.18,
+      "latency_ms_p95": 620.96,
+      "delay_s": 1.0,
+      "paused": false
+    },
+    "www.statnews.com": {
+      "ok": 20,
+      "latency_ms_p50": 55.61,
+      "latency_ms_p95": 885.0,
+      "delay_s": 1.0,
+      "paused": false
+    }
+  },
+  "totals": {
+    "by_status": {
+      "discovered": 0,
+      "fetched": 0,
+      "extracted": 0,
+      "indexed": 149,
+      "duplicate": 0,
+      "rejected": 1,
+      "dead": 0
+    },
+    "fts_documents": 149,
+    "index_consistent": true
+  }
+}

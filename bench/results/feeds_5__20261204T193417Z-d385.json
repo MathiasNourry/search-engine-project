@@ -1,0 +1,158 @@
+{
+  "run_id": "20261204T193417Z-d385",
+  "config": "feeds_5",
+  "status": "completed",
+  "started_at": "2026-12-04T19:34:17.232Z",
+  "ended_at": "2026-12-04T19:34:28.183Z",
+  "duration_s": 10.95,
+  "settings": {
+    "db_path": "data/newsearch.db",
+    "raw_dir": "data/raw",
+    "log_dir": "data/logs",
+    "results_dir": "bench/results",
+    "user_agent": "newsearch-bot/0.1 (+https://github.com/MathiasNourry/search-engine-project)",
+    "min_host_delay_s": "1.0",
+    "max_in_flight": "16",
+    "robots_ttl_s": "86400.0",
+    "connect_timeout_s": "5.0",
+    "read_timeout_s": "10.0",
+    "total_timeout_s": "20.0",
+    "max_body_bytes": "5000000",
+    "max_attempts": "5",
+    "backoff_base_s": "5.0",
+    "backoff_cap_s": "300.0",
+    "breaker_threshold": "5",
+    "max_wait_s": "60.0",
+    "extract_workers": "4",
+    "extract_timeout_s": "10.0",
+    "min_text_chars": "200",
+    "batch_size": "200",
+    "title_weight": "5.0",
+    "body_weight": "1.0",
+    "recency_floor": "0.5",
+    "half_life_hours": "48.0"
+  },
+  "environment": {
+    "newsearch": "0.1.0",
+    "python": "3.13.18",
+    "platform": "Linux-6.8.0-151-generic-x86_64-with-glibc2.39",
+    "sqlite": "3.54.1"
+  },
+  "stages": {
+    "discover": {
+      "wall_s": 1.1,
+      "attempts": 5,
+      "succeeded": 5,
+      "throughput_per_s": 4.55,
+      "outcomes": {
+        "ok": 3,
+        "not_modified": 2
+      },
+      "error_classes": {},
+      "failure_rate": 0.0,
+      "latency_ms_p50": 1037.9,
+      "latency_ms_p95": 1071.21
+    },
+    "fetch": {
+      "wall_s": 7.24,
+      "attempts": 7,
+      "succeeded": 7,
+      "throughput_per_s": 0.97,
+      "outcomes": {
+        "ok": 7
+      },
+      "error_classes": {},
+      "failure_rate": 0.0,
+      "latency_ms_p50": 278.1,
+      "latency_ms_p95": 824.97
+    },
+    "extract": {
+      "wall_s": 2.37,
+      "attempts": 149,
+      "succeeded": 148,
+      "throughput_per_s": 62.43,
+      "outcomes": {
+        "ok": 148,
+        "rejected": 1
+      },
+      "error_classes": {
+        "thin_content": 1
+      },
+      "failure_rate": 0.0067,
+      "latency_ms_p50": 49.61,
+      "latency_ms_p95": 104.94
+    },
+    "index": {
+      "wall_s": 0.21,
+      "attempts": 148,
+      "succeeded": 148,
+      "throughput_per_s": 714.23,
+      "outcomes": {
+        "ok": 148
+      },
+      "error_classes": {},
+      "failure_rate": 0.0,
+      "latency_ms_p50": 0.19,
+      "latency_ms_p95": 0.69
+    }
+  },
+  "discover": {
+    "feeds_ok": 3,
+    "feeds_not_modified": 2,
+    "feeds_failed": 0,
+    "feed_304_rate": 0.4,
+    "entries_seen": 109,
+    "new_articles": 0,
+    "already_known": 109,
+    "invalid_links": 0
+  },
+  "dedup": {
+    "url_level_rate": 1.0,
+    "canonical": 0,
+    "content_hash": 0,
+    "doc_level_rate": 0.0
+  },
+  "extraction": {
+    "extracted": 148,
+    "from_page": 148,
+    "from_feed_summary": 0,
+    "avg_words": 1111.9,
+    "thin_content": 1
+  },
+  "politeness": {
+    "robots_blocked": 0,
+    "robots_unavailable": 0,
+    "paused_hosts": [],
+    "bytes_fetched": 1072353
+  },
+  "freshness": {
+    "indexed_in_run": 148,
+    "with_publication_date": 148,
+    "freshness_lag_h_p50": 4.88,
+    "freshness_lag_h_p95": 29.8,
+    "discovery_lag_h_p50": 4.87,
+    "discovery_lag_h_p95": 29.79
+  },
+  "hosts": {
+    "www.espn.com": {
+      "ok": 7,
+      "latency_ms_p50": 278.1,
+      "latency_ms_p95": 824.97,
+      "delay_s": 1.0,
+      "paused": false
+    }
+  },
+  "totals": {
+    "by_status": {
+      "discovered": 0,
+      "fetched": 0,
+      "extracted": 0,
+      "indexed": 148,
+      "duplicate": 0,
+      "rejected": 1,
+      "dead": 0
+    },
+    "fts_documents": 148,
+    "index_consistent": true
+  }
+}
