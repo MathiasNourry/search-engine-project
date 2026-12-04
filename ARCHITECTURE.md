@@ -106,8 +106,7 @@ read the `documents` table, which also holds articles extracted but not yet inde
 - **Raw files:** each article that recorded a raw file has it on disk, and every file is intact.
 
 On resume, the next run takes each queue up where it stopped: articles in `discovered` are fetched, those in
-`fetched` are extracted, then everything is indexed. Nothing already fetched is fetched again. The automated
-crash test (`NEWSEARCH_CRASH_AFTER=N`, process killed right after its N-th commit) checks this end to end.
+`fetched` are extracted, then everything is indexed. Nothing already fetched is fetched again.
 
 Two traces of a kill, both harmless by design:
 - **The killed run stays `running` in the `runs` table:** it never got to write its end.
