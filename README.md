@@ -463,12 +463,13 @@ Main tables: `articles` (one row per article: state, dates, errors), `feeds` (fe
 
 ### Step 17 — Start over
 
-Everything the pipeline creates lives in `data/` (and the reports in `bench/results/`):
-
 ```bash
-rm -rf data/                     # macOS / Linux
-Remove-Item -Recurse data        # Windows
+uv run newsearch reset --with-raw        # asks for confirmation; add -y in scripts
 ```
+
+This deletes the database (with its `-wal`, `-shm` and `.lock` files) and the raw layer. Logs and run reports
+are kept. `reset` refuses to run while an `ingest` is running on that database. To wipe absolutely everything
+the pipeline created, delete the `data/` folder (`rm -rf data/`, or `Remove-Item -Recurse data` on Windows).
 
 ---
 
@@ -479,6 +480,8 @@ uv run newsearch <command> [options]
 uv run newsearch --help                 # list of commands
 uv run newsearch <command> --help       # options of a command
 ```
+
+Commands: `ingest`, `search`, `stats`, `requeue`, `reset`.
 
 Run commands from the repository root: relative paths (configs, `data/`, `bench/results/`) are resolved from
 the current directory.
@@ -545,6 +548,27 @@ uv run newsearch requeue --status dead|rejected [--db FILE] [--config TOML]
 | `rejected` | Articles rejected for a permanent reason go back to `discovered` (useful after changing a setting such as `min_text_chars`, or once a site fixed its robots.txt). |
 
 The next `ingest` processes them. Exit code `2` if the database does not exist.
+
+### `reset` — delete the storage
+
+```
+uv run newsearch reset [--with-raw] [-y] [--db FILE] [--raw-dir DIR] [--config TOML]
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `--with-raw` | off | Also delete the raw layer (`settings.raw_dir`). Without it the raw files stay on disk, but nothing references them any more: the next `ingest` downloads pages again. |
+| `-y`, `--yes` | off | Don't ask for confirmation. Required when not running in a terminal (scripts, CI). |
+| `--db FILE` | `data/newsearch.db` | Database to delete, with its `-wal`, `-shm` and `.lock` companions. |
+| `--raw-dir DIR` | `data/raw` | Raw layer deleted by `--with-raw`. |
+| `--config TOML` | — | Read `db_path` / `raw_dir` from this config. |
+
+Logs (`data/logs/`) and run reports (`bench/results/`) are never deleted. Exit codes: `0` deleted (or nothing to
+delete), `1` aborted or an ingest is running, `2` `--yes` missing outside a terminal.
+
+**Safety:** an `ingest` holds a lock on its database (`<db>.lock`, an OS file lock released automatically when
+the process exits, even if it is killed). `reset` refuses while that lock is held, and so does a second
+`ingest` on the same database.
 
 ### Environment variable
 
@@ -621,6 +645,7 @@ Paths are relative to the directory you run the command from.
 ```
 data/                                  created by the pipeline, git-ignored
 ├── newsearch.db  (+ -wal, -shm)       SQLite in WAL mode: you can search while an ingest is running
+├── newsearch.db.lock                  held by a running ingest (one ingest per database at a time)
 ├── raw/ab/ab12…ef.html.gz             raw layer, one file per fetched page
 └── logs/<run_id>.jsonl                one JSON log file per run
 bench/results/<config>__<run_id>.json  run reports (also stored in the `runs` table)
@@ -660,6 +685,7 @@ which can be told to fail, be slow, answer `429` with `Retry-After`, return `304
 | `test_ingest_stages.py` | discover and fetch end to end: idempotence, duplicates, dead letters, fallback, robots |
 | `test_search.py` | query sanitization and ranking |
 | `test_pipeline_e2e.py` | full pipeline + search, second run changes nothing, stage replay, CLI |
+| `test_reset_lock.py` | `reset` (confirmation, `--with-raw`, refusal while an ingest runs), one ingest per database |
 | `test_docstrings.py` | code convention: every definition under `src/` has a docstring |
 
 ---
@@ -675,6 +701,7 @@ which can be told to fail, be slow, answer `429` with `Retry-After`, return `304
 | Many `rejected` with `thin_content` | The site renders its text with JavaScript or is paywalled: the RSS summary is used when long enough; otherwise remove the feed. |
 | Many `robots_disallow` | The site forbids crawlers on these pages. This is respected on purpose. |
 | A run seems to "hang" at the end | A stage is waiting for retries scheduled within `--max-wait` seconds. Use `--max-wait 0` to leave them for the next run. |
+| `another ingest is already running on …` / `an ingest is running on …` | One ingest at a time per database. Wait for it, stop it (Ctrl-C), or use another `--db`. A killed ingest releases its lock automatically. |
 | `search` finds nothing for an obvious word | Check `uv run newsearch stats`: articles must be `indexed`. If they are `fetched` or `extracted`, the run was interrupted: run `ingest` again. |
 
 ---

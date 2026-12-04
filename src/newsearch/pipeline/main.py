@@ -20,6 +20,7 @@ from newsearch.utils.http import PoliteClient
 from newsearch.pipeline.index import run_index
 from newsearch.monitoring.logs import get_logger, run_id_var, setup_logging
 from newsearch.monitoring.metrics import build_summary, write_report
+from newsearch.storage.lock import exclusive
 from newsearch.storage.store import Store
 from newsearch.utils.util import now_iso
 
@@ -35,7 +36,17 @@ def new_run_id() -> str:
 
 async def run_ingest(config: Config, *, stages: Iterable[str] = STAGES, log_level: str = "INFO",
                      write_files: bool = True) -> dict[str, Any]:
-    """One pipeline run. Returns the run summary (also stored in `runs` and in `results_dir`)."""
+    """One pipeline run, holding the database lock. Returns the run summary (also stored in `runs` and in `results_dir`).
+
+    Raises `DatabaseBusy` if another ingest is already running on the same database.
+    """
+    with exclusive(config.settings.db_path):
+        return await _run_ingest_locked(config, stages=stages, log_level=log_level, write_files=write_files)
+
+
+async def _run_ingest_locked(config: Config, *, stages: Iterable[str], log_level: str,
+                             write_files: bool) -> dict[str, Any]:
+    """Body of `run_ingest`, executed while the database lock is held."""
     settings = config.settings
     selected = [s for s in STAGES if s in set(stages)]
     run_id = new_run_id()

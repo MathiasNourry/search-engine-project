@@ -5,6 +5,7 @@
     uv run newsearch search   "query" [-k N] [--sort relevance|recency] [--json] [--db FILE] [--config TOML]
     uv run newsearch stats    [--db FILE] [--config TOML]
     uv run newsearch requeue  --status dead|rejected [--db FILE] [--config TOML]
+    uv run newsearch reset    [--with-raw] [-y] [--db FILE] [--raw-dir DIR] [--config TOML]
 
 Full reference: README.md, section "CLI reference".
 """
@@ -14,12 +15,14 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import shutil
 import sys
 from pathlib import Path
 
 from newsearch.config import Config, Settings, load_config
 from newsearch.pipeline.main import STAGES, run_ingest
 from newsearch.search import search
+from newsearch.storage.lock import DatabaseBusy, exclusive, lock_path
 from newsearch.storage.store import Store
 from newsearch.utils.util import now_iso
 
@@ -51,7 +54,11 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     }
     config = Config(name=config.name, feeds=config.feeds, settings=config.settings.with_overrides(**overrides),
                     path=config.path)
-    summary = asyncio.run(run_ingest(config, stages=args.stage or STAGES, log_level=args.log_level))
+    try:
+        summary = asyncio.run(run_ingest(config, stages=args.stage or STAGES, log_level=args.log_level))
+    except DatabaseBusy:
+        print(f"another ingest is already running on {config.settings.db_path}", file=sys.stderr)
+        return 1
     print(json.dumps({"run_id": summary["run_id"], "status": summary["status"], "duration_s": summary["duration_s"],
                       "totals": summary["totals"], "report_files": summary.get("report_files")}, indent=2),
           file=sys.stdout)
@@ -120,6 +127,41 @@ def cmd_requeue(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_reset(args: argparse.Namespace) -> int:
+    """Delete the database (+ WAL/SHM/lock files) and, with --with-raw, the raw layer."""
+    settings = _settings(args).with_overrides(raw_dir=Path(args.raw_dir) if args.raw_dir else None)
+    db = Path(settings.db_path)
+    db_files = [p for p in (db, Path(f"{db}-wal"), Path(f"{db}-shm")) if p.exists()]
+    raw = Path(settings.raw_dir)
+    delete_raw = bool(args.with_raw) and raw.exists()
+    if not db_files and not delete_raw:
+        print("nothing to delete")
+        return 0
+
+    plan = [str(p) for p in db_files] + ([f"{raw}/ (raw layer)"] if delete_raw else [])
+    if not args.yes:
+        if not sys.stdin.isatty():
+            print("refusing to delete without --yes (not an interactive terminal)", file=sys.stderr)
+            return 2
+        print("This will permanently delete:\n  " + "\n  ".join(plan))
+        if input("Continue? [y/N] ").strip().lower() not in ("y", "yes"):
+            print("aborted")
+            return 1
+
+    try:
+        with exclusive(db):  # refuse while an ingest holds the database
+            for path in db_files:
+                path.unlink(missing_ok=True)
+            if delete_raw:
+                shutil.rmtree(raw)
+    except DatabaseBusy:
+        print(f"an ingest is running on {db}: stop it before resetting", file=sys.stderr)
+        return 1
+    lock_path(db).unlink(missing_ok=True)
+    print("deleted:\n  " + "\n  ".join(plan))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """argparse definition of the four subcommands."""
     parser = argparse.ArgumentParser(
@@ -168,6 +210,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--db", metavar="FILE", help=db_help)
     p.add_argument("--config", metavar="TOML", help=cfg_help)
     p.set_defaults(func=cmd_requeue)
+
+    p = sub.add_parser("reset", help="delete the database (and the raw layer with --with-raw)",
+                       description="Delete the SQLite database and its -wal/-shm/.lock files; with --with-raw, "
+                                   "also the raw layer. Refused while an ingest is running on the database. "
+                                   "Logs (data/logs) and reports (bench/results) are kept.")
+    p.add_argument("--with-raw", action="store_true", help="also delete the raw layer (settings.raw_dir)")
+    p.add_argument("-y", "--yes", action="store_true", help="do not ask for confirmation (required when not in a terminal)")
+    p.add_argument("--db", metavar="FILE", help=db_help)
+    p.add_argument("--raw-dir", metavar="DIR", help="raw layer to delete with --with-raw (default: data/raw)")
+    p.add_argument("--config", metavar="TOML", help=cfg_help)
+    p.set_defaults(func=cmd_reset)
     return parser
 
 
