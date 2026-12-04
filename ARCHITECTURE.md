@@ -1,12 +1,14 @@
 # ARCHITECTURE — measured baseline and scaling path
 
-> Status: **iteration 1**. Compiles the first live benchmark (B1: cold and warm runs on `feeds_5` and
-> `feeds_20`). The ×10 / ×100 / ×1000 projections in §6 are a first draft, to be refined with B2
-> (`bench --synthetic`) and longer observation runs (§7).
+> Status: **iteration 2**. Compiles the live benchmark (B1: cold and warm runs on `feeds_5` and `feeds_20`) and
+> the synthetic benchmark (B2: the feeds_20 corpus replayed ×1, ×10, ×100 through extract + index, and ×1000
+> through index only). The ×10 / ×100 / ×1000 projection in §8 is now calibrated on measured rates; it remains a
+> projection.
 
-Contents: [1. Current architecture](#1-current-architecture) · [2. Benchmark protocol](#2-benchmark-protocol-b1-live) ·
-[3. Results](#3-results) · [4. Findings](#4-findings) · [5. Bottleneck model](#5-bottleneck-model) ·
-[6. Scaling projection (draft)](#6-scaling-projection-draft) · [7. Next iterations](#7-next-iterations)
+Contents: [1. Current architecture](#1-current-architecture) · [2. Benchmark protocols](#2-benchmark-protocols) ·
+[3. Results — B1 live](#3-results--b1-live) · [4. Results — B2 synthetic](#4-results--b2-synthetic) ·
+[5. Findings](#5-findings) · [6. Bottleneck model](#6-bottleneck-model) · [7. Capacity summary](#7-capacity-summary) ·
+[8. Scaling projection](#8-scaling-projection) · [9. Next iterations](#9-next-iterations)
 
 ---
 
@@ -34,34 +36,46 @@ What bounds each stage, by design:
 | Stage | Bounded by | Knob |
 |---|---|---|
 | discover / fetch | politeness: ≥ `min_host_delay_s` (1 s) between two requests to a host; `max_in_flight` (16) overall | number of distinct hosts, delay |
-| extract | CPU: `extract_workers` (4) processes | workers, machine |
+| extract | CPU: `extract_workers` (4) processes, plus the main process that deduplicates and writes | workers, machine |
 | index | SQLite: one writer, one commit per article | batching, engine |
-| search | FTS5 + re-ranking of ≤ 500 candidates | corpus size |
+| search | FTS5 scoring of every matching document, then re-ranking of ≤ 500 candidates | corpus size |
 
 ---
 
-## 2. Benchmark protocol (B1, live)
+## 2. Benchmark protocols
 
-| | |
-|---|---|
-| Date | 2026-12-04, between 00:59 and 01:05 UTC |
-| Machine | Linux 6.8 x86_64 · Python 3.13.18 · SQLite 3.54.1 (CPU count not recorded in run reports, see §7) |
-| Settings | defaults for every setting (1 s per host, 16 in flight, 4 extract workers, 5 attempts) |
-| Configs | `feeds_5` (1 feed per category, 5 publishers) · `feeds_20` (4 feeds per category, 12 publishers) |
+**Machine (all runs):** Linux 6.8 x86_64, **8 CPUs**, Python 3.13.18, SQLite 3.54.1. Default settings
+everywhere (1 s per host, 16 in flight, **4 extract workers**, batch 200, 5 attempts).
 
-Procedure, in this order:
+### 2.1 B1: live (2026-12-04, 00:59–01:05 UTC)
 
-1. **feeds_5 cold**: `reset --with-raw`, then `ingest` → [`feeds_5__20261204T005959Z-d73a`](bench/results/feeds_5__20261204T005959Z-d73a.md)
-2. **feeds_5 warm**: `ingest` again on the populated DB → [`feeds_5__20261204T010044Z-f7c5`](bench/results/feeds_5__20261204T010044Z-f7c5.md)
-3. **feeds_20 cold**: `reset --with-raw`, then `ingest` → [`feeds_20__20261204T010124Z-6ec2`](bench/results/feeds_20__20261204T010124Z-6ec2.md)
-4. **feeds_20 warm**: `ingest` again → [`feeds_20__20261204T010512Z-a8d7`](bench/results/feeds_20__20261204T010512Z-a8d7.md)
+| Step | Command | Report |
+|---|---|---|
+| 1. feeds_5 cold | `reset --with-raw`, then `ingest --config feeds_5` | [`feeds_5__20261204T005959Z-d73a`](bench/results/feeds_5__20261204T005959Z-d73a.md) |
+| 2. feeds_5 warm | `ingest --config feeds_5` again | [`feeds_5__20261204T010044Z-f7c5`](bench/results/feeds_5__20261204T010044Z-f7c5.md) |
+| 3. feeds_20 cold | `reset --with-raw`, then `ingest --config feeds_20` | [`feeds_20__20261204T010124Z-6ec2`](bench/results/feeds_20__20261204T010124Z-6ec2.md) |
+| 4. feeds_20 warm | `ingest --config feeds_20` again | [`feeds_20__20261204T010512Z-a8d7`](bench/results/feeds_20__20261204T010512Z-a8d7.md) |
 
-*Cold* = empty database and raw layer: every article is new. *Warm* = same config re-run on the populated
-database a few seconds later: measures the cost of re-running (idempotence, conditional GET).
+*Cold* = empty database and raw layer. *Warm* = same config re-run on the populated database a few seconds
+later: measures the cost of re-running (idempotence, conditional GET). `feeds_5` = 5 publishers, `feeds_20` =
+12 publishers.
+
+### 2.2 B2: synthetic replay (2026-12-04, from 01:27 UTC)
+
+| Step | Command | Report |
+|---|---|---|
+| 5. extract + index | `bench --synthetic x1 x10 x100` | [`synthetic__20261204T012722Z`](bench/results/synthetic__20261204T012722Z.md) |
+| 6. index only | `bench --synthetic x1000 --skip-extract` | [`synthetic__20261204T015056Z`](bench/results/synthetic__20261204T015056Z.md) |
+
+**Seed:** the feeds_20 corpus left by step 4, i.e. **541 articles** indexed from their page (182 MB of HTML,
+337 KB per page, 30 MB once gzipped). Each factor N copies every seed article N times into a fresh database,
+with a new URL and lightly perturbed HTML, then runs the real stages
+([method](README.md#bench---synthetic--scale-benchmark-offline-b2)). Search latency: 20 queries
+(10 generic + 10 from seed titles) × 5 runs after a warm-up pass, through the full `search()` path.
 
 ---
 
-## 3. Results
+## 3. Results — B1 live
 
 ### 3.1 Runs at a glance
 
@@ -138,28 +152,86 @@ On feeds_5 the busiest host was also the BBC, with 38 articles out of 134.
 
 ---
 
-## 4. Findings
+## 4. Results — B2 synthetic
+
+### 4.1 Overview
+
+| Factor | Mode | Articles (nominal) | Indexed | Duplicates | Extract | Index | Pipeline | Capacity | DB | Raw (gzip) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| ×1 | extract | 541 | 541 | 0 | 92.1 art/s · 5.9 s | 975 art/s · 0.6 s | 84.0 art/s | 7.3 M/day | 6.5 MB | 30 MB |
+| ×10 | extract | 5 410 | 3 862 ⚠️ | 1 548 | 78.4 art/s · 69 s | 981 art/s · 3.9 s | 52.9 art/s | 4.6 M/day | 48.7 MB | 303 MB |
+| ×100 | extract | 54 100 | 37 072 ⚠️ | 17 028 | 62.3 art/s · 869 s | 994 art/s · 37 s | 40.9 art/s | 3.5 M/day | 459 MB | 3.0 GB |
+| ×1000 | index only | 541 000 | 541 000 | 0 | — | 731 art/s · 741 s | 731 art/s | — | 5.9 GB | — |
+
+*Pipeline = indexed / (extract + index wall time); capacity = pipeline × 86 400. No article was rejected or died;
+the index was consistent in every run. ⚠️ = part of the copies were flagged as duplicates by a benchmark defect
+(§4.5): extraction ran on every copy, but indexing, search and DB size were measured on 71 % (×10) and 69 % (×100)
+of the nominal corpus. The ×1000 "pipeline" figure is indexing only.*
+
+### 4.2 Per-item latency
+
+| Factor | Extract p50 / p95 per page | Index p50 / p95 per article |
+|---|---|---|
+| ×1 | 36 / 69 ms | 0.21 / 0.53 ms |
+| ×10 | 44 / 79 ms | 0.20 / 0.49 ms |
+| ×100 | 50 / 129 ms | 0.18 / 0.35 ms |
+| ×1000 | — | 0.17 / 0.33 ms |
+
+At the ×1 rate (92 art/s), extracting the ×100 corpus would have taken ≈ 588 s; it took 869 s (+48 %).
+
+### 4.3 Search latency vs corpus size
+
+| Documents in the index | Search p50 | p95 | max | Avg results (k = 10) |
+|---|---|---|---|---|
+| 541 | 0.30 ms | 0.50 ms | 0.56 ms | 8.5 |
+| 3 862 | 0.88 ms | 2.81 ms | 3.02 ms | 10.0 |
+| 37 072 | 6.03 ms | 13.38 ms | 18.19 ms | 10.0 |
+| 541 000 | 48.54 ms | 111.72 ms | 134.31 ms | 10.0 |
+
+### 4.4 Storage
+
+| | Per article | ×100 (measured) | ×1000 (measured / extrapolated) |
+|---|---|---|---|
+| SQLite (metadata + text + FTS5) | 11–12.6 KB per indexed article | 459 MB for 37 072 docs | 5.9 GB for 541 000 docs |
+| Raw layer (gzip) | 56 KB per page (HTML compresses ≈ 6×) | 3.0 GB for 54 100 pages | ≈ 30 GB (not written: index-only run) |
+
+### 4.5 Validity of the B2 numbers
+
+- **What the duplicates are:** at ×10 and ×100, the copies of **172 of the 541 seed articles** were flagged duplicates, every copy beyond the first: 1 548 = 172 × 9 and 17 028 = 172 × 99.
+  - The run counters split them as **171 seeds by canonical URL** (1 539 = 171 × 9, 16 929 = 171 × 99).
+  - And **1 seed by content hash** (9, 99).
+
+  So for 171 seed pages trafilatura still finds the original canonical URL after `perturb_html` removed the `<link rel=canonical>`, `og:url`, `twitter:url` and `<base>` tags: it comes from another source in the page, not identified yet. One seed page has its text outside `<p>` elements, so its copies get no token and identical text.
+- **What is still valid:**
+  - **Extraction figures**, because every copy was extracted (5 410 / 54 100 attempts, all succeeded) and duplicate detection happens after extraction.
+  - **Index, search and DB-size figures**, as long as you read them against the number of *indexed* documents (3 862 / 37 072), as the tables above do.
+  - **×1000** is unaffected: copies are written as documents, so there's no extraction and no duplicate detection.
+- **Synthetic corpus bias:** copies share their vocabulary, so a query matches exactly N times more documents at ×N. For search latency that's a worst case. A real corpus of the same size diversifies, so fewer documents match each query.
+
+---
+
+## 5. Findings
+
+### From B1 (live)
 
 **F1. Fetching is the cost of a run.** 92 % (feeds_5) and 94 % (feeds_20) of a cold run is spent downloading
 pages. Extraction is 4–5 %, indexing under 0.5 %.
 
-**F2. Fetch time = the busiest host's queue, not the number of articles.** With 1 request per second per
-host, the stage lasts as long as the host with the most articles: 38 BBC articles → 38.2 s (feeds_5),
-204 BBC articles → 204.5 s (feeds_20). The 4 BBC feeds all link to `www.bbc.co.uk`, so they share a single
-lane and hold 36 % of the articles. Spread evenly over the 11 fetched hosts, the same 566 pages would take
-≈ 52 s: host skew costs ≈ 4×. Observed throughput (2.8 art/s) is a quarter of the politeness ceiling
-(11 hosts × 1 req/s). Note that Guardian (4 feeds) and NPR (3 feeds) also share one host each.
+**F2. Fetch time = the busiest host's queue, not the number of articles.** With 1 request per second per host,
+the stage lasts as long as the host with the most articles: 38 BBC articles → 38.2 s (feeds_5), 204 BBC articles
+→ 204.5 s (feeds_20). The 4 BBC feeds all link to `www.bbc.co.uk`, so they share a single lane and hold 36 % of
+the articles. Spread evenly over the 11 fetched hosts, the same 566 pages would take ≈ 52 s: host skew costs
+≈ 4×. Observed throughput (2.8 art/s) is a quarter of the politeness ceiling (11 hosts × 1 req/s). Guardian
+(4 feeds) and NPR (3 feeds) also share one host each.
 
-**F3. The machine is far from its limits.** Extraction holds ≈ 65 articles/s with 4 workers (≈ 50 ms per
-page at p50, ≈ 100 ms at p95), the same on both configs. Indexing runs at 800–900 articles/s, committing every
-article in its own transaction. Neither stage is close to being the bottleneck at this volume: B2 will
-measure where they stop scaling.
+**F3. At live volume, the machine is far from its limits.** Extraction holds ≈ 65 articles/s and indexing
+800–900 articles/s on feeds_5 and feeds_20. B2 (F8–F10) shows where they bend.
 
 **F4. Re-running is cheap and changes nothing.** Warm runs cost 1.2 s and 4.2 s, download 99.6–99.9 % fewer
 bytes, make zero article requests, and leave every count unchanged with a consistent index. Their remaining
-cost is entirely discover. Only 25–40 % of feeds answered `304`: the others returned the full feed
-(no validators, or a feed that changes on every request), which is downloaded and parsed for nothing new. The
-4.2 s of the feeds_20 warm run are the 4 BBC feeds queued on `feeds.bbci.co.uk` (≈ 1 s each).
+cost is entirely discover. Only 25–40 % of feeds answered `304`: the others returned the full feed, which is
+downloaded and parsed for nothing new. The 4.2 s of the feeds_20 warm run are the 4 BBC feeds queued on
+`feeds.bbci.co.uk` (≈ 1 s each).
 
 **F5. Content losses are visible and explained.** feeds_20 rejected 8 % of new articles:
 - **25 robots.txt disallows:** Al Jazeera is the only configured publisher missing from the fetch host table, so it is the likely source. To confirm with the query below.
@@ -173,8 +245,8 @@ SELECT host, reject_reason, COUNT(*) FROM articles WHERE status = 'rejected' GRO
 
 **F6. On a cold run, "freshness lag" measures the age of the feed backlog, not the pipeline.** Discovery lag
 and freshness lag differ by 0.6–3.6 minutes: that is all the pipeline adds. The 24 h median and 28-day p95 on
-feeds_20 come from items that were already old when first seen (some feeds keep weeks of items). In steady
-state, freshness lag ≈ polling interval + a few minutes, which only periodic warm runs can measure (§7).
+feeds_20 come from items that were already old when first seen. In steady state, freshness lag ≈ polling
+interval + a few minutes, which only periodic warm runs can measure (§9).
 
 ```sql
 SELECT f.name, COUNT(*) AS n,
@@ -183,63 +255,125 @@ FROM articles a JOIN feeds f ON f.id = a.feed_id WHERE a.status = 'indexed'
 GROUP BY f.name ORDER BY avg_lag_h DESC;
 ```
 
-**F7. Two measurement caveats in the current reports:**
-- **Discover latency includes the lane wait:** the robots.txt request plus the 1 s politeness delay, and up to 4 s when several feeds share a host. That is why its p50 is ≈ 1 s. Fetch already records request time only; discover should do the same.
-- **The run reports don't record the CPU count,** which is needed to compare extraction numbers across machines.
+**F7. Two measurement caveats in the run reports:**
+- **Discover latency includes the lane wait:** the robots.txt request plus the 1 s politeness delay, and up to 4 s when several feeds share a host. Fetch already records request time only; discover should do the same.
+- **Live run reports don't record the CPU count** (B2 reports do: 8 CPUs).
+
+### From B2 (synthetic)
+
+**F8. Extraction is the machine's bottleneck, and it slows down as the corpus grows.** With 4 workers on
+8 CPUs, extraction falls from 92 art/s (×1) to 78 (×10) and 62 (×100). Per-page latency rises from 36 → 50 ms
+(p50) and 69 → 129 ms (p95), and the ×100 run took 48 % longer than the ×1 rate predicts. Two candidate causes,
+to separate in the next iteration:
+- **A deduplication lookup that scans the whole table** (verified with `EXPLAIN QUERY PLAN`). The canonical-URL check `WHERE url = ? OR canonical_url = ?` has no usable index (`articles.url` isn't indexed), so it reads every row, once per extracted article whose canonical URL differs from its own. That's quadratic in corpus size. It runs in the main process's event loop, which also hands work to the extraction workers, so every scan delays them. In B2 every copy has a canonical URL different from its own, so the scan runs for every page. Live, it runs only for pages whose canonical differs from the feed URL.
+- **The raw layer leaving the page cache:** 3 GB at ×100, against 30 MB at ×1.
+
+Separately, only 4 of the 8 CPUs are used by workers.
+
+**F9. Indexing is fast and nearly flat.** 975–994 art/s up to 37 000 documents, 731 art/s at 541 000. That's a
+26 % drop, consistent with FTS5 segment merges growing with the index, on top of one commit per article.
+Per-article latency stays at 0.17–0.21 ms (p50), so the cost moves into merge and commit work rather than into
+each insert. Indexing remains 11–16× faster than extraction (975 vs 92 art/s at ×1, 994 vs 62 at ×100).
+
+**F10. Search latency grows with the corpus, and FTS5 is fine up to ~10⁵ documents.** p95 is under 3 ms up to
+≈ 4 000 documents, 13 ms at 37 000 and 112 ms at 541 000; between the last two points, p50 grows 8× for 14.6× more
+documents. FTS5 computes BM25 for **every** matching document before the top-500 cut (DECISIONS §9), so the
+cost follows the number of matches. The synthetic corpus multiplies matches exactly ×N (§4.5), so these figures
+are a worst case. For a CLI, even 100 ms is fine; for an interactive API with concurrent users, the half-million
+mark is where SQLite FTS5 stops being comfortable.
+
+**F11. Storage is linear and predictable.** SQLite holds 11–12.6 KB per indexed article (metadata + text + FTS
+index). The raw layer is 56 KB per page (HTML compresses ≈ 6×). The raw layer is therefore ≈ 5× the database:
+at ×1000 it would be ≈ 30 GB, against 5.9 GB of database.
+
+**F12. The benchmark itself needs a fix** (§4.5). 172 of 541 seed articles produce duplicate copies, which
+shrank the effective ×10 / ×100 corpora to 69–71 %. Extraction figures are unaffected; index / search / size
+figures are reported against the effective document count.
 
 ---
 
-## 5. Bottleneck model
+## 6. Bottleneck model
 
-From F2, with `n_h` articles to fetch on host `h` and `d_h = max(min_host_delay_s, Crawl-delay)`:
+With `n_h` articles to fetch on host `h`, `d_h = max(min_host_delay_s, Crawl-delay)` and `N` articles:
 
 ```
-T_fetch ≈ max_h (n_h × d_h)                 (+ one robots.txt request per host)
-throughput_fetch ≤ min( Σ_h 1/d_h , max_in_flight / mean_request_time )
-T_extract ≈ N / (≈ 16 art/s per worker)     (measured: 4 workers ≈ 65 art/s)
-T_index ≈ N / (≈ 850 art/s)                 (one transaction per article)
+T_fetch   ≈ max_h (n_h × d_h)                    (+ one robots.txt request per host)
+            fetch rate ≤ min( Σ_h 1/d_h , max_in_flight / mean_request_time )
+T_extract ≈ N / R_extract    R_extract ≈ 92 art/s (small corpus) → 62 art/s (50 k articles), 4 workers on 8 CPUs
+T_index   ≈ N / R_index      R_index   ≈ 975–994 art/s (≤ 40 k docs) → 731 art/s (540 k docs)
+search    ≈ proportional to matching documents: p95 ≈ 3 ms @ 4 k, 13 ms @ 37 k, 112 ms @ 541 k docs (worst case)
 ```
 
-| Config | max_h n_h | Predicted T_fetch | Measured |
+| Check (B1) | max_h n_h | Predicted T_fetch | Measured |
 |---|---|---|---|
 | feeds_5 | 38 (BBC) | ≈ 38 s | 38.2 s |
 | feeds_20 | 204 (BBC) | ≈ 204 s | 204.5 s |
 
-The ceiling from `max_in_flight` = 16 is far away: with a mean request time of ≈ 100 ms, 16 slots would
-sustain ≈ 160 requests/s. At this scale, the run time is set by how articles spread across hosts.
+---
+
+## 7. Capacity summary
+
+One machine (8 CPUs, 4 extract workers, default settings), in articles per day if the stage ran continuously:
+
+| Stage | Measured rate | Articles / day | Binding constraint |
+|---|---|---|---|
+| fetch (feeds_20, 11 hosts) | 2.8 art/s observed · ≤ 11 art/s if hosts were balanced | ≈ 240 k observed · ≤ 950 k | politeness × host count, host skew (F2) |
+| extract | 92 → 62 art/s (×1 → ×100) | 7.9 M → 5.4 M | CPU workers + main-process dedup scan (F8) |
+| index | 975 → 731 art/s (≤ 40 k → 541 k docs) | 84 M → 63 M | SQLite single writer, FTS merges (F9) |
+| extract + index | 84 → 41 art/s | 7.3 M → 3.5 M | extract |
+
+**The order of magnitude that matters:** fetch is 1–2 orders of magnitude below the machine stages. On one
+machine the pipeline is limited by **politeness and host spread**, then by **extraction CPU**; indexing is never
+the first limit in the tested range. How many articles the feeds actually publish per day is still to measure (§9).
 
 ---
 
-## 6. Scaling projection (draft)
+## 8. Scaling projection
 
-The two benchmark axes are the **number of feeds** and **articles per day**. Assumptions for this draft,
-to be checked:
+Axes: **number of feeds** and **articles per day**. Per cold run, ≈ 30 entries per feed (feeds_20: 617 / 20).
+Rates and sizes come from §4. Two caveats apply to the corpus column:
+- **Retention:** the searchable corpus grows with retention (articles/day × days kept), so the search column depends on it.
+- **Host spread:** fetch figures assume new feeds bring new hosts, which is optimistic.
 
-- **Feed size:** ≈ 30 entries per feed (feeds_20: 617 entries / 20 feeds).
-- **Host spread:** new feeds bring new hosts, so the busiest host keeps ≈ 200 articles per cold run; this is optimistic.
-- **Machine numbers:** extract ≈ 65 art/s and index ≈ 850 art/s, both from §3.2. B2 will replace these with measured values.
+| Scale | Feeds | Articles per cold run | Fetch (1 process, polite) | Extract (4 workers) | Index | Search p95 at that size | DB / raw | First to give way |
+|---|---|---|---|---|---|---|---|---|
+| ×1 | 20 | ≈ 600 | ≈ 3.5 min (host skew) | ≈ 7 s | < 1 s | < 1 ms | 7 MB / 34 MB | — |
+| ×10 | 200 | ≈ 6 000 | 3.5–10 min, depending on host spread | ≈ 1.3 min | ≈ 6 s | ≈ 3 ms (measured at 3.9 k) | 75 MB / 0.34 GB | nothing: runs as is |
+| ×100 | 2 000 | ≈ 60 000 | lanes fine; `max_in_flight` and one event loop become the cap | ≈ 16 min | ≈ 1 min | ≈ 13 ms (measured at 37 k) | 0.7 GB / 3.4 GB | **extract CPU** + dedup table scan (F8), single writer |
+| ×1000 | 20 000 | ≈ 600 000 | several fetch workers, host-partitioned frontier | ≈ 2.7 h | ≈ 14 min | ≈ 112 ms (measured at 541 k) | 6.5 GB / 34 GB | **everything single-node**, and search latency for interactive use |
 
-| Scale | Feeds | Articles per cold run | Fetch (single process, polite) | Extract (4 workers) | Index | First component to give way |
-|---|---|---|---|---|---|---|
-| ×1 | 20 | ≈ 600 | ≈ 3.5 min (host skew) | ≈ 9 s | < 1 s | — |
-| ×10 | 200 | ≈ 6 000 | ≈ 3.5–10 min, if hosts grow with feeds | ≈ 1.5 min | ≈ 7 s | nothing: the MVP runs as is |
-| ×100 | 2 000 | ≈ 60 000 | lanes fine; `max_in_flight` and one event loop become the cap | ≈ 15 min | ≈ 70 s | **extract CPU** and the **single SQLite writer** |
-| ×1000 | 20 000 | ≈ 600 000 | needs several fetch workers with a host-partitioned frontier | ≈ 2.5 h | ≈ 12 min, plus FTS size | **everything single-node:** fetch, extract, writer, index |
+Design directions, within the MVP's constraints (same stages, same state machine, same idempotent transitions).
+To be detailed in the next iteration:
 
-First design directions, within the MVP's constraints (same stages, same state machine, same idempotent
-transitions); to be detailed in the next iteration:
-
-- **×10:** no change. Optional quick wins: record request-only latency for discover, and batch commits in `index`.
-- **×100:** move extraction to a pool sized to the machine (or several), and give the queue an external store (Postgres) so several workers can claim rows (`SELECT … FOR UPDATE SKIP LOCKED`). The raw layer moves to object storage. SQLite FTS stays viable for search if B2 confirms query latency at that size.
-- **×1000:** fetch workers partitioned by host (each host owned by one worker, so politeness stays local), a message queue between stages, a dedicated search engine (OpenSearch / Tantivy) fed from the silver layer, and analytics on Parquet with DuckDB.
+- **×10:** no change. Quick wins worth taking anyway:
+  - index `articles.url` (or split the `OR` into two indexed lookups) to remove the F8 scan;
+  - batch index commits;
+  - record request-only latency for discover.
+- **×100:** extraction becomes the limit.
+  - Give it all the CPUs (8 workers here), keep deduplication off the event loop, and scale out to several extraction workers.
+  - That needs a queue several processes can claim from: Postgres with `SELECT … FOR UPDATE SKIP LOCKED` replaces SQLite for state.
+  - The raw layer (≈ 3.4 GB per 60 k articles) moves to object storage.
+  - SQLite FTS5 can still serve search (≈ 13–20 ms p95).
+- **×1000:**
+  - fetch workers partitioned by host (each host owned by one worker, so politeness stays local);
+  - an extraction fleet;
+  - a message queue between stages;
+  - a dedicated search engine (OpenSearch / Tantivy), since FTS5 reaches ≈ 110 ms p95 at half a million documents and grows with matches;
+  - an index retention policy (e.g. a hot window of N days);
+  - analytics on Parquet with DuckDB.
 
 ---
 
-## 7. Next iterations
+## 9. Next iterations
 
-1. **Run B2** on the feeds_20 corpus: `bench --synthetic x1 x10 x100` and `bench --synthetic x1000 --skip-extract`. This replaces the extract / index / search assumptions in §6 with measurements.
-2. **Measure the real daily volume and steady-state freshness:** warm runs every hour for 24 h (`ingest` from cron) give the articles/day of feeds_20 and the freshness lag in steady state (F6).
-3. **Add a `feeds_50` config** for the third point on the feeds axis.
-4. **Identify the robots-blocked publisher** with the F5 query and replace or drop the feed.
-5. **Fix the two measurement caveats (F7):** request-only latency for discover, and the CPU count in run reports.
-6. **Mitigate host skew (F2):** e.g. order the fetch queue round-robin across hosts so short lanes finish early. This doesn't change the total time but improves freshness for small hosts. Alternatively, accept it as the price of politeness and document it.
+1. **Fix the B2 perturbation (F12).**
+   - Re-run `bench --synthetic x10 --keep` and inspect the duplicates: `SELECT host, canonical_url, COUNT(*) FROM articles WHERE status = 'duplicate' GROUP BY 1, 2 ORDER BY 3 DESC`.
+   - Find where the canonical URL hides in those pages (JSON-LD, `itemprop`…), strip it too, and handle text outside `<p>`.
+   - Then re-run ×10 / ×100.
+2. **Separate the two causes of F8:** add the index on `articles.url`, re-run B2 and compare extraction throughput and per-page latency at ×100.
+3. **Use the whole machine:** B2 with `extract_workers = 8`.
+4. **Measure the real daily volume and steady-state freshness:** warm runs every hour for 24 h (`ingest` from cron) give the articles/day of feeds_20 and the freshness lag in steady state (F6).
+5. **Add a `feeds_50` config** for the third point on the feeds axis.
+6. **Identify the robots-blocked publisher** with the F5 query and replace or drop the feed.
+7. **Fix the measurement caveats (F7):** request-only latency for discover, and the CPU count in live run reports.
+8. **Mitigate host skew (F2):** order the fetch queue round-robin across hosts so short lanes finish early. This doesn't change the total time but improves freshness for small hosts. Alternatively, accept it as the price of politeness and document it.
