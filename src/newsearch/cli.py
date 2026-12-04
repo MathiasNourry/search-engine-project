@@ -6,6 +6,7 @@
     uv run newsearch stats    [--db FILE] [--config TOML]
     uv run newsearch requeue  --status dead|rejected [--db FILE] [--config TOML]
     uv run newsearch reset    [--with-raw] [-y] [--db FILE] [--raw-dir DIR] [--config TOML]
+    uv run newsearch bench    --synthetic xN [xN ...] [--skip-extract] [--seed-db FILE] [--max-seed N] [--keep] ...
 
 Full reference: README.md, section "CLI reference".
 """
@@ -19,6 +20,7 @@ import shutil
 import sys
 from pathlib import Path
 
+from newsearch.benchmark.synthetic import parse_factor, run_synthetic_bench
 from newsearch.config import Config, Settings, load_config
 from newsearch.pipeline.main import STAGES, run_ingest
 from newsearch.search import search
@@ -162,6 +164,42 @@ def cmd_reset(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_bench(args: argparse.Namespace) -> int:
+    """Run the B2 synthetic benchmark and print one summary line per factor."""
+    settings = _settings(args)
+    try:
+        report = asyncio.run(run_synthetic_bench(
+            args.synthetic,
+            seed_db=Path(args.seed_db) if args.seed_db else Path(settings.db_path),
+            seed_raw_dir=Path(args.seed_raw_dir) if args.seed_raw_dir else Path(settings.raw_dir),
+            settings=settings,
+            mode="skip-extract" if args.skip_extract else "extract",
+            max_seed=args.max_seed,
+            work_root=Path(args.work_dir),
+            keep=args.keep,
+            repeat=args.repeat,
+            log_level=args.log_level,
+            results_dir=Path(args.results_dir) if args.results_dir else None,
+        ))
+    except (FileNotFoundError, ValueError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    rows = [{k: r[k] for k in ("factor", "articles", "indexed", "pipeline_per_s", "capacity_articles_per_day", "db_mb")}
+            | {"search_ms_p50": r["search"]["ms_p50"], "search_ms_p95": r["search"]["ms_p95"]}
+            for r in report["results"]]
+    print(json.dumps({"mode": report["mode"], "seed_articles": report["seed"]["articles"], "results": rows,
+                      "report_files": report["report_files"]}, indent=2))
+    return 0
+
+
+def _factor(value: str) -> int:
+    """argparse type for `--synthetic` factors."""
+    try:
+        return parse_factor(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
+
+
 def build_parser() -> argparse.ArgumentParser:
     """argparse definition of the four subcommands."""
     parser = argparse.ArgumentParser(
@@ -221,6 +259,27 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--raw-dir", metavar="DIR", help="raw layer to delete with --with-raw (default: data/raw)")
     p.add_argument("--config", metavar="TOML", help=cfg_help)
     p.set_defaults(func=cmd_reset)
+
+    p = sub.add_parser("bench", help="benchmarks: --synthetic replays a multiplied corpus offline (B2)",
+                       description="B2 synthetic replay (DECISIONS §13): copies the already-ingested corpus N times "
+                                   "(new ids, lightly perturbed text) and runs extract + index on it, offline. "
+                                   "Reports throughput, articles/day capacity, DB size and search latency per factor.")
+    p.add_argument("--synthetic", required=True, nargs="+", action="extend", type=_factor, metavar="xN",
+                   help="corpus multiplication factors, e.g. --synthetic x1 x10 x100")
+    p.add_argument("--skip-extract", action="store_true",
+                   help="write copies as extracted documents and run only the index stage (fast, for big factors)")
+    p.add_argument("--seed-db", metavar="FILE", help="database holding the seed corpus (default: settings.db_path)")
+    p.add_argument("--seed-raw-dir", metavar="DIR", help="raw layer of the seed corpus (default: settings.raw_dir)")
+    p.add_argument("--max-seed", type=int, metavar="N", help="use at most N seed articles")
+    p.add_argument("--work-dir", default="data/bench/synthetic", metavar="DIR",
+                   help="where the synthetic databases are built (default: %(default)s)")
+    p.add_argument("--keep", action="store_true", help="keep the synthetic databases after measuring")
+    p.add_argument("--repeat", type=int, default=5, metavar="N", help="runs of the query set per factor (default: %(default)s)")
+    p.add_argument("--results-dir", metavar="DIR", help="where to write the report (default: settings.results_dir)")
+    p.add_argument("--config", metavar="TOML", help=cfg_help + " (extract_workers, batch_size... used by the replay)")
+    p.add_argument("--log-level", default="WARNING", choices=("DEBUG", "INFO", "WARNING", "ERROR"),
+                   help="JSON log verbosity (default: %(default)s)")
+    p.set_defaults(func=cmd_bench)
     return parser
 
 

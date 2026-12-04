@@ -461,7 +461,21 @@ Main tables: `articles` (one row per article: state, dates, errors), `feeds` (fe
 > Use `newsearch requeue` to retry failures, or delete `data/` to start over. A write transaction left
 > open in a shell also blocks the running ingest until you commit or quit.
 
-### Step 17 — Start over
+### Step 17 — Benchmark a bigger volume (offline)
+
+Once you have a corpus (step 8 or 12), simulate 10× and 100× more articles to see how extraction, indexing and
+search scale on your machine:
+
+```bash
+uv run newsearch bench --synthetic x1 x10 x100
+uv run newsearch bench --synthetic x1000 --skip-extract     # index + search only, much faster
+```
+
+Each factor builds its own temporary database under `data/bench/synthetic/`, so your real database is not
+touched. The comparison table is written to `bench/results/synthetic__<timestamp>.md`. See
+[`bench --synthetic`](#bench---synthetic--scale-benchmark-offline-b2) for what is measured.
+
+### Step 18 — Start over
 
 ```bash
 uv run newsearch reset --with-raw        # asks for confirmation; add -y in scripts
@@ -481,7 +495,7 @@ uv run newsearch --help                 # list of commands
 uv run newsearch <command> --help       # options of a command
 ```
 
-Commands: `ingest`, `search`, `stats`, `requeue`, `reset`.
+Commands: `ingest`, `search`, `stats`, `requeue`, `reset`, `bench`.
 
 Run commands from the repository root: relative paths (configs, `data/`, `bench/results/`) are resolved from
 the current directory.
@@ -570,6 +584,49 @@ delete), `1` aborted or an ingest is running, `2` `--yes` missing outside a term
 the process exits, even if it is killed). `reset` refuses while that lock is held, and so does a second
 `ingest` on the same database.
 
+### `bench --synthetic` — scale benchmark, offline (B2)
+
+```
+uv run newsearch bench --synthetic xN [xN ...] [--skip-extract] [--seed-db FILE] [--seed-raw-dir DIR]
+                       [--max-seed N] [--work-dir DIR] [--keep] [--repeat N] [--results-dir DIR]
+                       [--config TOML] [--log-level LEVEL]
+```
+
+Simulates a feed volume N times bigger without touching the network (DECISIONS §13, B2). It takes the
+corpus you already ingested (the *seed*: articles indexed from their page, with their raw HTML), copies
+every article N times into a fresh database, then runs the real `extract` + `index` stages on it and
+measures the result.
+
+Each copy gets a new URL (`?nsyn=k`, hence a new id) and lightly changed HTML: the canonical-URL tags are
+removed (otherwise all copies would share the seed's canonical URL and be flagged duplicates) and a unique
+token `nsynkx` is added at the start of every paragraph (so content hashes differ).
+
+| Option | Default | Description |
+|---|---|---|
+| `--synthetic xN …` | required | Multiplication factors, e.g. `--synthetic x1 x10 x100`. `x10` and `10` are equivalent. |
+| `--skip-extract` | off | Write the copies directly as extracted documents and run only `index`. No raw files, much faster: use it for the biggest factors (×1000). |
+| `--seed-db FILE` | `settings.db_path` | Database holding the seed corpus. |
+| `--seed-raw-dir DIR` | `settings.raw_dir` | Raw layer of the seed corpus. |
+| `--max-seed N` | all | Use at most N seed articles. |
+| `--work-dir DIR` | `data/bench/synthetic` | Where the synthetic databases are built (`x10/`, `x100/`…). Wiped before each factor. |
+| `--keep` | off | Keep the synthetic databases after measuring (to inspect or search them with `--db`). |
+| `--repeat N` | `5` | Runs of the query set per factor, after a warm-up pass. |
+| `--results-dir DIR` | `settings.results_dir` | Where the report goes. |
+| `--config TOML` | — | Settings used by the replay (`extract_workers`, `batch_size`, ranking…). |
+| `--log-level LEVEL` | `WARNING` | Log verbosity. |
+
+Per factor, the report (`bench/results/synthetic__<timestamp>.json` and `.md`) gives: articles, indexed /
+duplicate / rejected / dead counts, extract and index throughput, pipeline throughput
+(indexed / (extract + index wall time)) and the matching **capacity in articles/day**, database and raw sizes,
+and **search latency** p50 / p95 / max over a fixed query set (10 generic news queries + 10 taken from seed
+titles) using the full ranking path. Fetching is not included: its rate is set by politeness
+(≥ 1 s between requests per host), not by the machine.
+
+Reading the numbers: small factors include the start-up cost of the extraction process pool, so throughput
+stabilizes from ×10 on. In extract mode the raw layer is copied N times: ×100 on a 500-article seed is roughly
+50 000 files and a few hundred MB (a warning is logged above 200 000 articles). Exit code `2` if the seed
+database is missing or holds no usable article.
+
 ### Environment variable
 
 | Variable | Use |
@@ -647,7 +704,8 @@ data/                                  created by the pipeline, git-ignored
 ├── newsearch.db  (+ -wal, -shm)       SQLite in WAL mode: you can search while an ingest is running
 ├── newsearch.db.lock                  held by a running ingest (one ingest per database at a time)
 ├── raw/ab/ab12…ef.html.gz             raw layer, one file per fetched page
-└── logs/<run_id>.jsonl                one JSON log file per run
+├── logs/<run_id>.jsonl                one JSON log file per run
+└── bench/synthetic/x<N>/              temporary B2 databases (deleted unless --keep)
 bench/results/<config>__<run_id>.json  run reports (also stored in the `runs` table)
 bench/results/<config>__<run_id>.md
 ```
@@ -685,6 +743,7 @@ which can be told to fail, be slow, answer `429` with `Retry-After`, return `304
 | `test_ingest_stages.py` | discover and fetch end to end: idempotence, duplicates, dead letters, fallback, robots |
 | `test_search.py` | query sanitization and ranking |
 | `test_pipeline_e2e.py` | full pipeline + search, second run changes nothing, stage replay, CLI |
+| `test_bench_synthetic.py` | factors, copy ids, HTML/text perturbation, B2 runs in both modes, CLI |
 | `test_reset_lock.py` | `reset` (confirmation, `--with-raw`, refusal while an ingest runs), one ingest per database |
 | `test_docstrings.py` | code convention: every definition under `src/` has a docstring |
 
@@ -722,7 +781,10 @@ src/newsearch/
 │   ├── index.py        extracted → indexed (FTS5)
 │   └── stages.py       shared blocks: queue loop, retry policy, deduplication
 ├── storage/
-│   └── store.py        SQLite schema and every database operation
+│   ├── store.py        SQLite schema and every database operation
+│   └── lock.py         one ingest per database (OS file lock)
+├── benchmark/
+│   └── synthetic.py    B2: offline replay of a multiplied corpus (`bench --synthetic`)
 ├── monitoring/
 │   ├── logs.py         JSON-lines logging
 │   └── metrics.py      run report (JSON + markdown)
