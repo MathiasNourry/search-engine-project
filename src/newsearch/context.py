@@ -8,9 +8,9 @@ import signal
 from collections import Counter
 from dataclasses import dataclass, field
 
-from .config import Settings
-from .logs import get_logger
-from .store import Store
+from newsearch.config import Settings
+from newsearch.monitoring.logs import get_logger
+from newsearch.storage.store import Store
 
 log = get_logger("context")
 

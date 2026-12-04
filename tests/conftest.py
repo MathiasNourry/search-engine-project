@@ -10,7 +10,7 @@ import pytest
 
 from newsearch.config import Settings
 from newsearch.context import RunContext
-from newsearch.store import Store
+from newsearch.storage.store import Store
 
 from .helpers import FAST, FakeSite
 

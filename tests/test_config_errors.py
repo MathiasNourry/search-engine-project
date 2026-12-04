@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from newsearch.config import Settings, load_config
-from newsearch.errors import StageError, backoff_delay, classify_http_status, decide_failure, parse_retry_after
+from newsearch.utils.errors import StageError, backoff_delay, classify_http_status, decide_failure, parse_retry_after
 
 CONFIG_DIR = Path(__file__).resolve().parents[1] / "bench" / "configs"
 

@@ -6,8 +6,8 @@ import time
 import pytest
 
 from newsearch.config import Settings
-from newsearch.errors import StageError
-from newsearch.http import PoliteClient, Skipped
+from newsearch.utils.errors import StageError
+from newsearch.utils.http import PoliteClient, Skipped
 
 from .helpers import FAST
 

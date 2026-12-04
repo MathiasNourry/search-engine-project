@@ -7,9 +7,9 @@ import pytest
 
 from newsearch.config import Feed, Settings
 from newsearch.search import build_match, recency_factor, search
-from newsearch.store import Store
-from newsearch.urls import article_id
-from newsearch.util import to_iso
+from newsearch.storage.store import Store
+from newsearch.utils.urls import article_id
+from newsearch.utils.util import to_iso
 
 NOW = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
 

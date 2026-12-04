@@ -14,12 +14,12 @@ import sqlite3
 import time
 from concurrent.futures import ProcessPoolExecutor
 
-from .context import RunContext
-from .errors import StageError
-from .logs import get_logger
-from .raw import read_raw
-from .stages import accept_document, drain, handle_failure
-from .util import now_iso
+from newsearch.context import RunContext
+from newsearch.utils.errors import StageError
+from newsearch.monitoring.logs import get_logger
+from newsearch.utils.raw import read_raw
+from newsearch.pipeline.stages import accept_document, drain, handle_failure
+from newsearch.utils.util import now_iso
 
 log = get_logger("extract")
 

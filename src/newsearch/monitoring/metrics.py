@@ -12,9 +12,9 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
-from . import __version__
-from .context import RunContext
-from .util import from_iso
+from newsearch import __version__
+from newsearch.context import RunContext
+from newsearch.utils.util import from_iso
 
 
 def percentile(values: list[float], pct: float) -> float | None:

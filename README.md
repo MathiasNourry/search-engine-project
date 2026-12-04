@@ -683,16 +683,29 @@ which can be told to fail, be slow, answer `429` with `Retry-After`, return `304
 
 ```
 src/newsearch/
-  cli.py         command line                   pipeline.py   runs the stages, signals, report
-  config.py      TOML configs and settings      context.py    per-run state (+ crash injection)
-  discover.py    feeds → discovered             http.py       polite async HTTP client
-  fetch.py       → fetched (raw layer)          raw.py        raw layer read/write
-  extract.py     → extracted / duplicate        stages.py     queue loop, retry policy, dedup
-  index.py       → indexed                      store.py      SQLite schema and operations
-  search.py      query + ranking                metrics.py    run report
-  urls.py        URL normalization, ids         errors.py     error classes, backoff
-  logs.py        JSON logging                   util.py       UTC timestamps
-tests/           pytest suite (offline)
-bench/configs/   feed lists       bench/results/   run reports
-DECISIONS.md     design decisions
+├── cli.py              command line (entry point of `uv run newsearch`)
+├── config.py           TOML configs and settings
+├── context.py          per-run state shared by the stages (+ crash injection)
+├── search.py           query sanitization + ranking (BM25 × recency)
+├── pipeline/           the ingestion pipeline
+│   ├── main.py         runs the stages in order: run id, signals, run report
+│   ├── discover.py     feeds → discovered
+│   ├── fetch.py        discovered → fetched (raw layer)
+│   ├── extract.py      fetched → extracted / duplicate (trafilatura, process pool)
+│   ├── index.py        extracted → indexed (FTS5)
+│   └── stages.py       shared blocks: queue loop, retry policy, deduplication
+├── storage/
+│   └── store.py        SQLite schema and every database operation
+├── monitoring/
+│   ├── logs.py         JSON-lines logging
+│   └── metrics.py      run report (JSON + markdown)
+└── utils/
+    ├── errors.py       error classes, backoff, retry decision
+    ├── http.py         polite async HTTP client (lanes, robots.txt, circuit breaker)
+    ├── raw.py          raw layer read/write
+    ├── urls.py         URL normalization, article ids, host keys
+    └── util.py         UTC timestamps
+tests/                  pytest suite (offline)
+bench/configs/          feed lists        bench/results/   run reports
+DECISIONS.md            design decisions
 ```

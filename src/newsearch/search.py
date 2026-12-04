@@ -17,8 +17,8 @@ import sqlite3
 from dataclasses import asdict, dataclass
 from datetime import datetime
 
-from .config import Settings
-from .util import from_iso, utcnow
+from newsearch.config import Settings
+from newsearch.utils.util import from_iso, utcnow
 
 CANDIDATES = 500
 MAX_TOKENS = 32

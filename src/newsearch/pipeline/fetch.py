@@ -10,13 +10,13 @@ import asyncio
 import sqlite3
 import time
 
-from .context import RunContext
-from .errors import StageError
-from .http import PoliteClient, Skipped
-from .logs import get_logger
-from .raw import write_raw
-from .stages import drain, handle_failure
-from .util import now_iso
+from newsearch.context import RunContext
+from newsearch.utils.errors import StageError
+from newsearch.utils.http import PoliteClient, Skipped
+from newsearch.monitoring.logs import get_logger
+from newsearch.utils.raw import write_raw
+from newsearch.pipeline.stages import drain, handle_failure
+from newsearch.utils.util import now_iso
 
 log = get_logger("fetch")
 

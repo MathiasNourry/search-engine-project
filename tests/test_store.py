@@ -3,8 +3,8 @@ from pathlib import Path
 import pytest
 
 from newsearch.config import Feed
-from newsearch.store import Store
-from newsearch.urls import article_id, normalize_url
+from newsearch.storage.store import Store
+from newsearch.utils.urls import article_id, normalize_url
 
 NOW = "2026-12-03T10:00:00.000Z"
 LATER = "2026-12-03T10:05:00.000Z"

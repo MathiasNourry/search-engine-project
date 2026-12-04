@@ -15,13 +15,13 @@ from urllib.parse import urljoin
 
 import feedparser
 
-from .config import Feed
-from .context import RunContext
-from .errors import StageError
-from .http import PoliteClient, Skipped
-from .logs import get_logger
-from .urls import article_id, host_of, normalize_url
-from .util import from_struct_time, now_iso
+from newsearch.config import Feed
+from newsearch.context import RunContext
+from newsearch.utils.errors import StageError
+from newsearch.utils.http import PoliteClient, Skipped
+from newsearch.monitoring.logs import get_logger
+from newsearch.utils.urls import article_id, host_of, normalize_url
+from newsearch.utils.util import from_struct_time, now_iso
 
 log = get_logger("discover")
 

@@ -1,6 +1,6 @@
 import pytest
 
-from newsearch.urls import article_id, host_of, normalize_url
+from newsearch.utils.urls import article_id, host_of, normalize_url
 
 
 @pytest.mark.parametrize(
