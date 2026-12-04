@@ -104,6 +104,7 @@ Three levels, each recorded (never silently dropped) so the duplicate rate is me
 - The status change to `indexed` and the FTS insert are **one transaction** → index and state cannot diverge, which makes the crash test pass by design.
 - Ships with Python (no dependency), in-process, nothing to install or run, persisted to a local file, incremental inserts, WAL allows searching during ingestion.
 - Accepted limits: BM25 `k1=1.2, b=0.75` not tunable; one writer at a time; ceiling to be measured by the scale benchmark.
+- **One writer, enforced:** an ingest holds an OS file lock on `<db>.lock` for the whole run (released by the OS even on SIGKILL). A second ingest on the same database, or a `reset`, is refused while it is held.
 
 Rejected:
 - **DuckDB FTS** — a single pip wheel (not heavy), but its FTS index is rebuild-only up to v1.4 LTS (incremental mode only arrived in 2.0) and it adds a dependency for no gain here. Kept for the scale projection as an analytics layer (it can read SQLite files / Parquet exports).
@@ -162,6 +163,7 @@ uv run newsearch ingest --config bench/configs/feeds_20.toml [--stage discover|f
 uv run newsearch search "query" [-k 10] [--sort relevance|recency]
 uv run newsearch stats
 uv run newsearch requeue --status dead
+uv run newsearch reset [--with-raw] [-y]          # delete the database (+ raw layer); refused while an ingest runs
 uv run newsearch bench --config <toml> | --synthetic x10
 ```
 argparse (stdlib). No web UI, no API.
