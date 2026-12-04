@@ -8,7 +8,7 @@ the protocol to reproduce it and the run report it produced.
 | Design choice | What must hold | Evidence | Verdict |
 |---|---|---|---|
 | **Idempotence** | Running the pipeline twice changes nothing | [1.1](#11-idempotence): cold run vs warm run | ✅ |
-| **Fault tolerance** | A process killed mid-run loses nothing and duplicates nothing | [1.2](#12-fault-tolerance): SIGKILL during fetch and during extract | ✅ |
+| **Fault tolerance** | A process killed mid-run loses nothing and duplicates nothing | [1.2](#12-fault-tolerance): SIGKILL during fetch and during extract, then resume | ✅ |
 | **Error management** | A failing host does not block the others | [1.3](#13-error-management): config with an invalid host | ✅ |
 
 All runs: Linux 6.8 x86_64, Python 3.13.18, SQLite 3.54.1, default settings (1 s between requests to the same
@@ -64,8 +64,9 @@ retry it either: a permanent error stays terminal.
 - **Raw files before commits:** fetched pages are written to the raw layer (temp file + atomic rename) *before* the transaction that records them. A kill in between leaves an orphan file that the retry overwrites.
 - **No stuck lock:** the ingest lock is an OS file lock, released by the kernel when the process dies, so a killed run never blocks the next one.
 
-**Protocol.** Run twice, killing the process at two different points: after 20 s (during fetch) and after
-38 s (during extract).
+**Protocol.** Kill the process after 20 s or 38 s, check the state it left, then resume. Where the kill
+lands depends on how many articles the feeds hold at that moment (the fetch stage lasts as long as the busiest
+host's queue).
 
 ```bash
 uv run newsearch reset --with-raw --yes
@@ -92,21 +93,34 @@ uv run newsearch stats
 `articles_fts_docsize` holds one row per document in the search index. Counting `articles_fts` itself would
 read the `documents` table, which also holds articles extracted but not yet indexed.
 
-**Result.** State left by the killed process:
+**Result.** Three killed runs:
 
-| Kill after | Stage interrupted | `discovered` | `fetched` | `extracted` | `indexed` | Rows with a raw file = files on disk | Raw files readable (gzip) |
-|---|---|---|---|---|---|---|---|
-| 20 s | fetch | 62 | 89 | 0 | 0 | ✅ | ✅ all |
-| 38 s | extract | 0 | 112 | 18 | 0 | ✅ | ✅ all |
+| Run | Kill after | Stage interrupted | `discovered` | `fetched` | `extracted` | `indexed` | Rows with a raw file = files on disk | Raw files readable (gzip) |
+|---|---|---|---|---|---|---|---|---|
+| A | 20 s | fetch | 62 | 89 | 0 | 0 | ✅ | ✅ all |
+| B | 38 s | extract | 0 | 112 | 18 | 0 | ✅ | ✅ all |
+| C | 38 s | fetch | ≈ 7 | ≈ 142 | 0 | 0 | — | — |
 
-*(The totals differ, 151 vs 130, because the feeds' contents changed between the two runs.)*
+*Total articles differ between runs (151, 130, 149) because the feeds' contents changed between executions. In
+B the feeds held 130 articles and fetching ended before 38 s. In C they held 149, and ESPN alone had 45 at
+1 request/s, so its queue was still running at 38 s. Run C's state is inferred from its restart report below
+(the restart extracted all 149 articles, so none had been extracted before the kill); its state wasn't queried
+directly.*
 
-**Verdict ✅.** At both kill points the database is consistent:
-- **Valid states:** every article sits in one valid state (the work queue of the stage that was running), and nothing is half written.
-- **Raw files:** each article that recorded a raw file has it on disk, and every file is intact.
+**Resume of run C:** [`feeds_5__20261204T193417Z-d385`](bench/results/feeds_5__20261204T193417Z-d385.md)
 
-On resume, the next run takes each queue up where it stopped: articles in `discovered` are fetched, those in
-`fetched` are extracted, then everything is indexed. Nothing already fetched is fetched again.
+| | Restart after the kill |
+|---|---|
+| Duration / status | 10.95 s, `completed` |
+| Feed entries seen → new | 109 → **0** (all already known: nothing discovered twice) |
+| Pages fetched | **7** (the ESPN queue left by the kill) · 1.07 MB, vs ≈ 53 MB for a full run |
+| Extracted / indexed | 149 (148 ok, 1 thin page rejected) / 148 |
+| Final totals: indexed / rejected / duplicate | **148 / 1 / 0** |
+| Search index = indexed articles | 148 = 148 ✅ |
+
+**Verdict ✅.**
+- **Right after a kill (A, B):** the database is consistent. Every article sits in one valid state (the work queue of the stage that was running) and nothing is half written. Each article that recorded a raw file has it on disk, and every file is intact.
+- **On resume (C):** the next run takes each queue up where it stopped. It fetches only the 7 pages left, re-fetches none of the 142 already downloaded, then extracts and indexes everything. It ends with no duplicate and a consistent index, in 11 s instead of ≈ 50 s for a full cold run.
 
 Two traces of a kill, both harmless by design:
 - **The killed run stays `running` in the `runs` table:** it never got to write its end.
