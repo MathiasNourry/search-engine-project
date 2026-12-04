@@ -8,6 +8,7 @@ lost or duplicated articles), **observable** (JSON logs, a metrics report per ru
 Everything runs on one laptop: Python + one SQLite file. Nothing to install or run as a server.
 
 - Design decisions and their rationale: [DECISIONS.md](DECISIONS.md)
+- Design choices put to the test (idempotence, fault tolerance, error management): [ARCHITECTURE.md](ARCHITECTURE.md)
 - Tutorial from a fresh laptop: [§3](#3-tutorial-from-zero-to-hero)
 - Every CLI option: [§4](#4-cli-reference) · every config setting: [§5](#5-configuration-reference)
 
@@ -291,6 +292,11 @@ The run stops taking new work, lets the requests in progress finish, writes its 
 `interrupted` and exits (code 1). Nothing is lost: run the same command again and it picks up exactly where it
 stopped. (A second Ctrl-C kills it immediately. Even then, every state change is a database transaction:
 an interrupted step simply did not happen and is redone by the next run.)
+
+> To simulate a crash rather than a clean stop, kill the Python process itself:
+> `.venv/bin/newsearch ingest … & PID=$!; sleep 20; kill -9 $PID`. With `uv run … & kill -9 $!`, `$!` is the
+> `uv` process: uv runs the program as a child process and can't pass SIGKILL on, so the ingest keeps running
+> (see ARCHITECTURE §1.2).
 
 > On Windows, Ctrl-C always stops the run immediately (Python cannot install the graceful handler there).
 > Data stays consistent for the same reason; the run is recorded as `failed`.
