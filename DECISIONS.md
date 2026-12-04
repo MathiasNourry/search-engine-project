@@ -164,7 +164,7 @@ uv run newsearch search "query" [-k 10] [--sort relevance|recency]
 uv run newsearch stats
 uv run newsearch requeue --status dead
 uv run newsearch reset [--with-raw] [-y]          # delete the database (+ raw layer); refused while an ingest runs
-uv run newsearch bench --config <toml> | --synthetic x10
+uv run newsearch bench --synthetic x1 x10 x100 [--skip-extract]   # B2 (B1 live: next)
 ```
 argparse (stdlib). No web UI, no API.
 
@@ -174,6 +174,14 @@ argparse (stdlib). No web UI, no API.
 |---|---|---|---|
 | **B1 — live** | number of feeds | `feeds_5`, `feeds_20`, `feeds_50` — each run cold, then run again warm | per-stage throughput, failure/duplicate rates, freshness lag, per-host latency; warm run checks the idempotence cost (304s, 0 re-fetch) |
 | **B2 — offline replay** | articles/day | raw layer replayed ×1, ×10, ×100, ×1000 (synthetic copies: new ids, lightly perturbed text) | extract + index throughput, DB size, query latency p50/p95 vs corpus size → capacity in articles/day and first bottleneck |
+
+**B2 implementation (`newsearch bench --synthetic`):**
+- **Seed:** the articles of an existing database indexed from their page (raw HTML available).
+- **Copies:** copy k of each seed article gets the URL `…?nsyn=k` (new `article_id`). Its HTML has its canonical / og:url / twitter:url / `<base>` tags removed (otherwise every copy would be a canonical duplicate of the seed), and the token `nsynkx` is prepended to every paragraph (so content hashes differ). The ranking still sees realistic text, plus one rare token per copy.
+- **Replay:** the real `extract` + `index` stages run through `run_ingest` on a fresh database per factor, so the metrics are the same as a live run. Pipeline throughput = indexed / (extract + index wall time); capacity = that rate × 86 400 articles/day.
+- **`--skip-extract`:** copies are written as extracted documents and only `index` runs. This is for ×1000, where copying the raw layer would cost time and disk without measuring anything new about indexing and search.
+- **Search latency:** the full `search()` path (top-500 BM25 + re-ranking) on a fixed query set (10 generic news queries + 10 from seed titles), repeated after a warm-up pass.
+- **Out of scope:** fetch, whose rate is set by politeness, not by the machine (that's B1).
 
 B1 depends on the live internet, so it is not reproducible; every result file records date, config and environment. B2 is reproducible and gives ARCHITECTURE.md measured numbers.
 
