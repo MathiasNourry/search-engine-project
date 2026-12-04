@@ -349,19 +349,117 @@ uv run newsearch search "vaccine" --config bench/configs/my_feeds.toml   # uses 
 
 ### Step 16 — Look inside the database (optional)
 
-The whole state is one SQLite file. No extra tool needed:
+The whole state is one SQLite file, `data/newsearch.db` (or the `db_path` of your config). There are three
+ways to look inside it.
+
+**A. Interactive session with the shell built into Python (nothing to install).**
+Python 3.12+ ships a small SQLite shell, available in the project environment:
+
+```bash
+uv run python -m sqlite3 data/newsearch.db
+```
+```
+sqlite3 shell, running on SQLite version 3.x
+Connected to 'data/newsearch.db'
+sqlite> SELECT status, COUNT(*) FROM articles GROUP BY status;
+('indexed', 112)
+('rejected', 6)
+('duplicate', 1)
+sqlite> .quit
+```
+
+It runs SQL and knows only `.help` and `.quit` (Ctrl-D also quits). There's no `.tables` or `.schema`: use
+the `sqlite_schema` queries below. Each query can also run in one shot:
+`uv run python -m sqlite3 data/newsearch.db "SELECT COUNT(*) FROM articles"`.
+⚠️ If the path is wrong, this shell silently **creates** an empty database: check the
+`Connected to '…'` line.
+
+**B. Interactive session with the official `sqlite3` client (nicer display, read-only mode).**
+Install it once:
+
+| OS | Command |
+|---|---|
+| macOS | already installed (`sqlite3 --version`) |
+| Ubuntu / Debian | `sudo apt install -y sqlite3` |
+| Fedora | `sudo dnf install -y sqlite` |
+| Windows | `winget install SQLite.SQLite` (or the "command-line tools" zip from sqlite.org/download.html), then reopen PowerShell |
+
+```bash
+sqlite3 -readonly data/newsearch.db
+```
+```
+sqlite> .headers on
+sqlite> .mode box                  -- aligned table output (or: .mode column)
+sqlite> .tables                    -- list the tables
+sqlite> .schema articles           -- columns of a table
+sqlite> SELECT status, COUNT(*) AS n FROM articles GROUP BY status;
+sqlite> .quit
+```
+
+`-readonly` guarantees you can't change anything by mistake. Put `.headers on` and `.mode box` in a
+`~/.sqliterc` file to make them the default.
+
+**C. From a Python one-liner** (scripts, notebooks):
 
 ```bash
 uv run python -c "
 import sqlite3
-c = sqlite3.connect('data/newsearch.db')
+c = sqlite3.connect('file:data/newsearch.db?mode=ro', uri=True)   # read-only
 for row in c.execute('SELECT status, COUNT(*) FROM articles GROUP BY status'): print(row)
-for row in c.execute('SELECT host, error_class, COUNT(*) FROM attempts_v WHERE error_class IS NOT NULL GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 10'): print(row)
 "
 ```
 
-Useful tables: `articles` (one row per article: state, dates, errors), `feeds` (feed health), `attempts` /
-`attempts_v` (one row per attempt, with its host), `runs` (one row per run, with the JSON summary).
+**Useful queries** (they work in all three):
+
+```sql
+-- what is in the database (tables and views)
+SELECT name, type FROM sqlite_schema
+WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE 'articles_fts_%' ORDER BY type, name;
+SELECT sql FROM sqlite_schema WHERE name = 'articles';          -- the schema of one table
+
+-- articles per state
+SELECT status, COUNT(*) AS n FROM articles GROUP BY status ORDER BY n DESC;
+
+-- the latest indexed articles
+SELECT published_at, category, title FROM articles
+WHERE status = 'indexed' ORDER BY published_at DESC LIMIT 10;
+
+-- why articles failed
+SELECT status, COALESCE(reject_reason, last_error) AS why, COUNT(*) AS n
+FROM articles WHERE status IN ('rejected', 'dead') GROUP BY 1, 2 ORDER BY n DESC;
+
+-- errors per host (attempts_v adds the host to every attempt)
+SELECT host, error_class, COUNT(*) AS n FROM attempts_v
+WHERE error_class IS NOT NULL GROUP BY 1, 2 ORDER BY n DESC LIMIT 10;
+
+-- feed health
+SELECT name, last_status, consecutive_failures, last_fetched_at FROM feeds
+ORDER BY consecutive_failures DESC;
+
+-- the last runs, with two metrics read from their JSON report
+SELECT run_id, config_name, status,
+       json_extract(summary_json, '$.duration_s') AS duration_s,
+       json_extract(summary_json, '$.freshness.freshness_lag_h_p50') AS freshness_lag_p50_h
+FROM runs ORDER BY started_at DESC LIMIT 5;
+
+-- raw full-text search (BM25 only, without the recency factor or the query sanitization of `newsearch search`)
+SELECT a.title, round(-bm25(articles_fts, 5.0, 1.0), 2) AS relevance
+FROM articles_fts JOIN articles a ON a.id = articles_fts.rowid
+WHERE articles_fts MATCH 'inflation' ORDER BY bm25(articles_fts, 5.0, 1.0) LIMIT 10;
+
+-- index consistency: both numbers must be equal
+SELECT (SELECT COUNT(*) FROM articles_fts_docsize) AS fts_documents,
+       (SELECT COUNT(*) FROM articles WHERE status = 'indexed') AS indexed;
+```
+
+Main tables: `articles` (one row per article: state, dates, errors), `feeds` (feed health), `attempts` /
+`attempts_v` (one row per attempt, with its host), `runs` (one row per run, with the JSON summary),
+`documents` and `articles_fts` (the text and its index). Details in [§6](#6-what-is-on-disk).
+
+> **Read, don't write.** Opening a session while an `ingest` is running is fine (WAL mode). But changing
+> rows by hand bypasses the pipeline's guarded transitions and can desynchronize the state and the index.
+> Use `newsearch requeue` to retry failures, or delete `data/` to start over. A write transaction left
+> open in a shell also blocks the running ingest until you commit or quit.
 
 ### Step 17 — Start over
 
