@@ -128,5 +128,7 @@ async def discover_feed(ctx: RunContext, client: PoliteClient, feed: Feed) -> No
                           duration_ms=duration_ms, feed_id=feed_id, http_status=res.status,
                           nbytes=len(res.body))
     ctx.after_commit()
+    ctx.counters.update({"discover.entries": len(parsed.entries), "discover.new": new,
+                         "discover.already_known": seen, "discover.invalid": invalid})
     log.info("discover.ok", extra={"stage": "discover", "feed": feed.name, "host": host, "entries": len(parsed.entries),
                                    "new": new, "already_known": seen, "invalid": invalid})

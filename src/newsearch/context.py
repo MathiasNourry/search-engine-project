@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import random
 import signal
+from collections import Counter
 from dataclasses import dataclass, field
 
 from .config import Settings
@@ -28,6 +29,8 @@ class RunContext:
     run_id: str
     rng: random.Random = field(default_factory=random.Random)
     stopping: bool = False
+    # Run-level counters that are not derivable from the DB afterwards (dedup level, discover stats).
+    counters: Counter[str] = field(default_factory=Counter)
     # Fault injection for the crash test (DECISIONS §14): the process kills itself with SIGKILL
     # right after its N-th committed transaction.
     crash_after: int | None = field(default_factory=_crash_after_from_env)

@@ -129,10 +129,11 @@ score = bm25(articles_fts, title_w=5.0, body_w=1.0) × (α + (1 − α) · 2^(�
 α = 0.5   half_life = 48 h   (configurable)
 ```
 - FTS5's `bm25()` is negative (lower = better): the sign is flipped first.
+- **Two-phase ranking:** FTS5 returns only the **top 500 candidates by BM25** (`CANDIDATES` in `search.py`, a code constant), then the recency factor re-ranks them in Python (no dependency on SQLite's optional math functions). Results are exact when a query matches ≤ 500 articles. Beyond that, an article ranked past 500 by BM25 is never considered, even if it is very fresh. Since the recency factor is between 0.5 and 1, it can at most double an article's relative weight, so only a candidate with at least half the BM25 of a top-k result could have been missed.
 - The `α` floor keeps relevance dominant: a strong two-week-old match still beats a weak fresh one.
 - `published_at` precedence: RSS `pubDate` → trafilatura metadata → `fetched_at` (source recorded).
 - **Query sanitization:** every user token is quoted (FTS5 syntax can never break), implicit AND; zero results → automatic OR fallback.
-- `--sort recency` option. Results: title, link, source, published date, score.
+- `--sort recency` option (newest first, applied to the same 500 candidates). Results: title, link, source, published date, score.
 - Not covered: embeddings, learning to rank.
 
 ## 10. Extraction
